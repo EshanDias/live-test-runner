@@ -256,12 +256,17 @@ class TestListLayout {
     }, 50);
   }
 
-  /** Scroll the selected row into view (no-op if already visible). */
+  /**
+   * Scroll the selected row into view (no-op if already visible). Instant, not
+   * smooth: during a run the list redraws several times a second, and each
+   * redraw's scroll restore stopped a smooth scroll part-way (a click on a test
+   * 200 rows away needed several clicks to reach it).
+   */
   scrollToSelected() {
     setTimeout(() => {
       const selected = this.container.querySelector('.test-row.selected');
       if (selected)
-        selected.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        selected.scrollIntoView({ block: 'nearest' });
     }, 50);
   }
 
@@ -330,12 +335,12 @@ class TestListLayout {
       if (!w) { return false; }
       wrappers.push([w, f]);
     }
-    const savedScroll = this.container.scrollTop;
+    const anchor = this._scrollAnchor();
     for (const [w, f] of wrappers) {
       w.innerHTML = this._renderFile(f);
       this._attachListenersIn(w);
     }
-    this.container.scrollTop = savedScroll;
+    this._restoreScroll(anchor);
     return true;
   }
 
@@ -486,7 +491,7 @@ class TestListLayout {
       filtered = filtered.filter((f) => fileMatchesStatus(f, this.statusFilter));
     }
 
-    const savedScroll = this.container.scrollTop;
+    const anchor = this._scrollAnchor();
 
     const renderFiles = (files) =>
       // Use folder view only when not searching (search always shows flat list)
@@ -523,7 +528,43 @@ class TestListLayout {
     }
     this._attachListeners();
 
-    this.container.scrollTop = savedScroll;
+    this._restoreScroll(anchor);
+  }
+
+  /**
+   * The row the user is looking at before a redraw: the selected row when it
+   * is on screen, else the top visible one, with its position in the view.
+   * Restoring only the scroll offset moved it: rows above it grow, shrink or
+   * leave (results arriving, a file running drops out of the Failed filter),
+   * so during a run the list jumped away from the row just clicked.
+   */
+  _scrollAnchor() {
+    const scrollTop = this.container.scrollTop;
+    if (scrollTop === 0 || typeof this.container.getBoundingClientRect !== 'function') { return { scrollTop }; }
+    const box = this.container.getBoundingClientRect();
+    const onScreen = (row) => {
+      const r = row.getBoundingClientRect();
+      return r.bottom > box.top && r.top < box.bottom;
+    };
+    let row = this.selectedId
+      ? this.container.querySelector(`.test-row[data-id="${CSS.escape(this.selectedId)}"]`)
+      : null;
+    if (!row || !onScreen(row)) {
+      const hit = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(box.left + 8, box.top + 2) : null;
+      row = hit && this.container.contains(hit) ? hit.closest('.test-row') : null;
+    }
+    if (!row || !row.dataset.id) { return { scrollTop }; }
+    return { scrollTop, id: row.dataset.id, top: row.getBoundingClientRect().top - box.top };
+  }
+
+  /** After a redraw: the anchor row back where it was on screen (else the old scroll offset). */
+  _restoreScroll(anchor) {
+    this.container.scrollTop = anchor.scrollTop;
+    if (anchor.id === undefined) { return; }
+    const row = this.container.querySelector(`.test-row[data-id="${CSS.escape(anchor.id)}"]`);
+    if (!row) { return; }
+    const top = row.getBoundingClientRect().top - this.container.getBoundingClientRect().top;
+    this.container.scrollTop += top - anchor.top;
   }
 
   // ── Folder tree ──────────────────────────────────────────────────────────

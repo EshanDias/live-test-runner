@@ -142,10 +142,13 @@ module.exports = {
     const paths = api.storagePaths(ctx().root);
     const discoveryDir = ctx().discoveryCache?.cacheDir;
     t.check('before clearing: runnable-files list and Jest transform cache exist', fs.existsSync(paths.runnableFiles) && fs.existsSync(paths.transformCache), JSON.stringify(paths));
+    const clearedAt = Date.now() - 50;
     await vscode.commands.executeCommand('liveTestRunner.stopAndClearCache');
-    t.check('Stop Testing and Clear Cache: session stopped, results cleared', !api.session.isActive() && h.nodesWithStatus(api, 'passed').length === 0);
+    t.check('Clear Project Cache: session stopped, results cleared', !api.session.isActive() && h.nodesWithStatus(api, 'passed').length === 0);
     t.check('…runnable-files list and Jest transform cache deleted', !fs.existsSync(paths.runnableFiles) && !fs.existsSync(paths.transformCache));
-    t.check('…discovery cache emptied (only the lock is left)', !discoveryDir || fs.readdirSync(discoveryDir).every((f) => f === 'session.lock'), discoveryDir && fs.readdirSync(discoveryDir).join(', '));
+    t.check('…discovery cache emptied (only the lock is left, or the rediscovery\'s own files)', !discoveryDir || fs.readdirSync(discoveryDir).every((f) => f === 'session.lock' || fs.statSync(path.join(discoveryDir, f)).mtimeMs >= clearedAt), discoveryDir && fs.readdirSync(discoveryDir).join(', '));
+    await h.waitFor(() => !ctx().discovery.isDiscovering && api.store.getAllFiles().length > 0, { what: 'the tests to be rediscovered after the clear' });
+    t.check('…the tests are discovered again (pending, nothing run)', api.store.getAllFiles().length > 0 && h.nodesWithStatus(api, 'pending').length > 0 && !api.session.isActive());
 
     await vscode.commands.executeCommand('liveTestRunner.clearCacheAndRestart');
     await waitIdle(api);
@@ -156,6 +159,8 @@ module.exports = {
     const leftovers = fs.readdirSync(tmpRoot).filter((n) => !n.startsWith('session-'));
     t.check('Clear All Cached Data: nothing but session folders left in the temp folder', leftovers.length === 0, leftovers.join(', '));
     t.check('…testing stopped in this window', api.projects.contexts.every((c) => !c.session.isActive()));
+    await h.waitFor(() => !ctx().discovery.isDiscovering && api.store.getAllFiles().length > 0, { what: 'the tests to be rediscovered after Clear All' });
+    t.check('…the tests are discovered again', api.store.getAllFiles().length > 0 && !api.session.isActive());
     await vscode.commands.executeCommand('liveTestRunner.startTesting');
     await waitIdle(api);
     t.check('…and Start works again afterwards', h.nodesWithStatus(api, 'passed').length > 0);

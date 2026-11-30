@@ -278,6 +278,8 @@
   }
 
   function _applyDiscoveryProgress(discovered, total) {
+    // A saved test file is re-read one at a time (1 / 1): only a discovery shows on the button.
+    if (_sessionState !== 'discovering') { return; }
     const btn = _q('btnStart');
     if (btn) { btn.textContent = `⟳ Discovering… ${discovered} / ${total}`; }
   }
@@ -986,7 +988,8 @@
 
         case 'discovery-started':
           _discoveryTotal = msg.total;
-          applySessionState('discovering');
+          // A run or a live session keeps its buttons; Start waits for the discovery itself.
+          if (_sessionState === 'idle' || _sessionState === 'discovering') { applySessionState('discovering'); }
           break;
 
         case 'discovery-progress':
@@ -996,7 +999,8 @@
           break;
 
         case 'discovery-complete':
-          applySessionState('idle');
+          // Only the discovery ends: a run that started meanwhile keeps showing.
+          if (_sessionState === 'discovering') { applySessionState('idle'); }
           break;
 
         case 'discovery-file-removed':

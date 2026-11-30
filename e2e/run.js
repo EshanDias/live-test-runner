@@ -10,6 +10,10 @@
  *
  *   node e2e/run.js <scenario> [<scenario> …]     run scenarios by name
  *   node e2e/run.js --all                         run every scenario whose workspace is available
+ *   node e2e/run.js --all --shard=2/3             this machine's third of them (CI runs the shards side by side)
+ *   node e2e/run.js --all --shard=2/3 --list      only list the scenarios it would run
+ *   node e2e/run.js --all --write-timings         also record how long each scenario and install took
+ *                                                 (e2e/timings.json, which balances the shards)
  *
  * Environment:
  *   VSCODE_EXE              VS Code executable (default: the usual install location)
@@ -23,7 +27,7 @@
  * package.json changes). Build the extension first: `pnpm build`.
  */
 
-const { spawn, execSync } = require('child_process');
+const { spawn, execSync, execFileSync } = require('child_process');
 const { killLeftovers } = require('./lib/leftovers');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -39,6 +43,11 @@ const EXT_DIR = process.env.LTR_E2E_EXTENSION_DIR
   : path.join(ROOT, 'packages', 'vscode-extension');
 const SCENARIO_DIR = path.join(__dirname, 'scenarios');
 const WORK_ROOT = path.join(os.tmpdir(), 'ltr e2e'); // the space is deliberate
+const TIMINGS = path.join(__dirname, 'timings.json');
+/** Seconds the fixtures' installs took in this run (--write-timings). */
+const installSeconds = {};
+/** npm installs and venv setups so far (resolveWorkspace times the ones that ran). */
+let installRuns = 0;
 
 /**
  * VS Code to launch: VSCODE_EXE, a downloaded build (LTR_E2E_VSCODE=download
@@ -113,13 +122,17 @@ function preparePythonEnv(src, dest) {
   const req = path.join(src, 'requirements-e2e.txt');
   const hash = crypto.createHash('sha1').update(fs.readFileSync(req)).digest('hex');
   const stamp = path.join(dest, '.venv', '.ltr-e2e-stamp');
-  if ((fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8') : '') === hash) { return; }
+  let current = '';
+  try { current = fs.readFileSync(stamp, 'utf8'); } catch { /* not installed yet */ }
+  if (current === hash) { return; }
   const [cmd, ...pre] = findPython();
   console.log(`[e2e] python venv + pip install in ${dest}`);
+  installRuns++;
   fs.rmSync(path.join(dest, '.venv'), { recursive: true, force: true });
-  execSync([cmd, ...pre, '-m', 'venv', '.venv'].map((a) => JSON.stringify(a)).join(' '), { cwd: dest, stdio: 'inherit' });
-  execSync(`${JSON.stringify(venvPython(dest))} -m pip install --disable-pip-version-check -q -r requirements-e2e.txt`, { cwd: dest, stdio: 'inherit' });
-  fs.writeFileSync(stamp, hash);
+  // No shell: the paths come from the environment and the temp folder.
+  execFileSync(cmd, [...pre, '-m', 'venv', '.venv'], { cwd: dest, stdio: 'inherit' });
+  execFileSync(venvPython(dest), ['-m', 'pip', 'install', '--disable-pip-version-check', '-q', '-r', 'requirements-e2e.txt'], { cwd: dest, stdio: 'inherit' });
+  fs.writeFileSync(stamp, hash, { mode: 0o600 });
 }
 
 /** Empties a fixture copy, keeping every node_modules and .venv folder (at any depth) for the next run. */
@@ -183,6 +196,7 @@ function prepareFixture(name) {
     // From scratch: npm does not repair a half-emptied node_modules (and the stamp itself may be what was emptied).
     fs.rmSync(path.join(dest, 'node_modules'), { recursive: true, force: true });
     console.log(`[e2e] npm install in ${dest}`);
+    installRuns++;
     try {
       execSync('npm install --no-audit --no-fund --loglevel=error', { cwd: dest, stdio: 'inherit' });
     } catch (err) {
@@ -196,7 +210,15 @@ function prepareFixture(name) {
 }
 
 function resolveWorkspace(spec) {
-  if (spec.startsWith('fixture:')) { return prepareFixture(spec.slice('fixture:'.length)); }
+  if (spec.startsWith('fixture:')) {
+    const name = spec.slice('fixture:'.length);
+    const started = Date.now();
+    const installs = installRuns;
+    const dir = prepareFixture(name);
+    // Only an install that ran says what it costs (an up-to-date copy takes a second).
+    if (installRuns > installs) { installSeconds[name] = Math.round((Date.now() - started) / 1000); }
+    return dir;
+  }
   if (spec.startsWith('env:')) {
     const v = process.env[spec.slice(4)];
     return v && fs.existsSync(v) ? v : undefined;
@@ -241,7 +263,7 @@ function runScenario(name, exe) {
   fs.rmSync(runDir, { recursive: true, force: true });
   fs.mkdirSync(runDir, { recursive: true });
   const opened = folders.length === 1 ? workspace : path.join(runDir, 'e2e.code-workspace');
-  if (folders.length > 1) { fs.writeFileSync(opened, JSON.stringify({ folders: folders.map((f) => ({ path: f })) }, null, 2)); }
+  if (folders.length > 1) { fs.writeFileSync(opened, JSON.stringify({ folders: folders.map((f) => ({ path: f })) }, null, 2), { mode: 0o600 }); }
   const userData = path.join(runDir, 'ud');
   const extensions = path.join(runDir, 'ext');
   fs.mkdirSync(path.join(userData, 'User'), { recursive: true });
@@ -257,7 +279,7 @@ function runScenario(name, exe) {
     ...(scenario.settings || {}),
     // LTR_E2E_SETTINGS='{"liveTestRunner.speedStrict":true}': settings for this run (perf A/B comparisons).
     ...(process.env.LTR_E2E_SETTINGS ? JSON.parse(process.env.LTR_E2E_SETTINGS) : {}),
-  }, null, 2));
+  }, null, 2), { mode: 0o600 });
 
   const report = path.join(runDir, 'report.json');
   const args = [
@@ -335,21 +357,75 @@ function runScenario(name, exe) {
         for (const l of result.rawTail || []) { console.log(`  > ${l}`); }
       }
       console.log(`[e2e] ${passed ? 'PASS' : 'FAIL'} ${name} (${secs}s)\n`);
-      resolve({ name, passed });
+      resolve({ name, passed, seconds: Number(secs) });
     });
   });
 }
 
+/** The fixtures a scenario copies (its `fixture:` workspaces). */
+function fixturesOf(name) {
+  let spec;
+  try { spec = require(path.join(SCENARIO_DIR, `${name}.js`)).workspace; } catch { return []; }
+  return (Array.isArray(spec) ? spec : [spec]).filter((s) => typeof s === 'string' && s.startsWith('fixture:')).map((s) => s.slice(8));
+}
+
+/**
+ * Shard `index` of `count` (1-based): the scenarios split so every shard takes
+ * about as long, by the recorded timings. A fixture's install counts on each
+ * shard that uses it, so scenarios of one fixture stay together where that
+ * keeps the shards even. Scenarios without a timing count 30 s.
+ */
+function shardOf(names, index, count) {
+  let timings = { scenarios: {}, installs: {} };
+  try { timings = JSON.parse(fs.readFileSync(TIMINGS, 'utf8')); } catch { /* even split by count */ }
+  const cost = (n) => timings.scenarios[n] ?? 30;
+  const shards = Array.from({ length: count }, () => ({ load: 0, names: [], fixtures: new Set() }));
+  for (const n of [...names].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b))) {
+    const fixtures = fixturesOf(n);
+    const extra = (s) => cost(n) + fixtures.filter((f) => !s.fixtures.has(f)).reduce((t, f) => t + (timings.installs[f] ?? 30), 0);
+    const best = shards.reduce((b, s) => (s.load + extra(s) < b.load + extra(b) ? s : b));
+    best.load += extra(best);
+    best.names.push(n);
+    for (const f of fixtures) { best.fixtures.add(f); }
+  }
+  shards.forEach((s, i) => console.log(`[e2e] shard ${i + 1}/${count}: ${s.names.length} scenario(s), about ${Math.round(s.load / 60)} min`));
+  return shards[index - 1].names.sort();
+}
+
+/** --write-timings: this run's durations into e2e/timings.json (scenarios not run keep theirs). */
+function writeTimings(results) {
+  let timings = {};
+  try { timings = JSON.parse(fs.readFileSync(TIMINGS, 'utf8')); } catch { /* new file */ }
+  const scenarios = { ...(timings.scenarios || {}) };
+  for (const r of results) { if (typeof r.seconds === 'number') { scenarios[r.name] = r.seconds; } }
+  const installs = { ...(timings.installs || {}), ...installSeconds };
+  const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+  fs.writeFileSync(TIMINGS, JSON.stringify({ ...timings, scenarios: sorted(scenarios), installs: sorted(installs) }, null, 2) + '\n');
+  console.log(`[e2e] timings written to ${path.relative(ROOT, TIMINGS)}`);
+}
+
 async function main() {
   const argv = process.argv.slice(2);
-  const names = argv.includes('--all')
+  const shardArg = argv.find((a) => a.startsWith('--shard='));
+  const flags = new Set(argv.filter((a) => a.startsWith('--')));
+  let names = argv.includes('--all')
     // diag-* scenarios are investigation tools, run them by name.
     ? fs.readdirSync(SCENARIO_DIR).filter((f) => f.endsWith('.js') && !f.startsWith('diag-')).map((f) => f.slice(0, -3)).sort()
-    : argv;
+    : argv.filter((a) => !a.startsWith('--'));
   if (names.length === 0) {
-    console.log('Usage: node e2e/run.js <scenario…> | --all');
+    console.log('Usage: node e2e/run.js <scenario…> | --all [--shard=<i>/<n>] [--write-timings]');
     process.exit(2);
   }
+  if (shardArg) {
+    const [index, count] = shardArg.slice('--shard='.length).split('/').map(Number);
+    if (!(count >= 1 && index >= 1 && index <= count)) {
+      console.log(`Bad ${shardArg}: use --shard=<i>/<n>, 1 ≤ i ≤ n`);
+      process.exit(2);
+    }
+    names = shardOf(names, index, count);
+  }
+  // --list: which scenarios would run (a shard's share), without running them.
+  if (flags.has('--list')) { console.log(names.join('\n')); process.exit(0); }
   if (!fs.existsSync(path.join(EXT_DIR, 'out', 'extension.js'))) {
     console.log('Build the extension first: pnpm build');
     process.exit(2);
@@ -365,6 +441,7 @@ async function main() {
       results.push({ name: n, passed: false });
     }
   }
+  if (flags.has('--write-timings')) { writeTimings(results); }
   const failed = results.filter((r) => !r.skipped && !r.passed);
   console.log(`[e2e] ${results.length - failed.length}/${results.length} scenario(s) passed or skipped` +
     (failed.length ? ` — failed: ${failed.map((r) => r.name).join(', ')}` : ''));

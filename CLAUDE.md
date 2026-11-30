@@ -7,7 +7,7 @@ Guidance for Claude Code in this repo. Details live in `docs/` (the wiki source)
 ```bash
 pnpm install | start (watch, then F5) | build | rebuild | lint
 pnpm test                          # unit tests (runner + extension)
-node e2e/run.js --all              # e2e: real VS Code + real Jest/Vitest/pytest (build first); or name scenarios
+node e2e/run.js --all              # e2e: real VS Code + real Jest/Vitest/pytest (build first); or name scenarios; --shard=i/n as CI
 node e2e/real-repos.js             # real-repo matrix (repos from gitignored e2e/real-repos.local.json; --all = heavy ones)
 python -m pytest packages/runner/python-tests   # shipped pytest plugin tests
 node scripts/support-floor.js      # min VS Code / Node check (--update refreshes support-floor.json)

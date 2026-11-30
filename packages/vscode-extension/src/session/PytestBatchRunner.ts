@@ -129,6 +129,10 @@ export class PytestBatchRunner implements IBatchRunner {
     return this._run({ ...options, filePaths: [...dependents] });
   }
 
+  testFilesImporting(sourceFile: string, testFiles: string[], projectRoot: string): string[] {
+    return this._graph(projectRoot).dependents(sourceFile, testFiles);
+  }
+
   /**
    * Python source files created or edited that no test has run: counted by
    * the project's coverage.py (its settings; nothing is run), so a new file

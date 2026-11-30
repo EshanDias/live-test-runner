@@ -48,7 +48,7 @@ You click Start on a project with 200 test files on an 8-core machine. Two batch
 
 ## Good to know
 
-- **Stop Testing and Clear Cache** (Shift-click Stop) also deletes the project's cached data. **Clear Cache and Restart Testing** then runs everything again.
+- **Clear Project Cache (Stops Testing)** (Shift-click Stop) also deletes the project's cached data and finds its tests again; **Clear All Cached Data** does it for every project. **Clear Cache and Restart Testing** also runs everything again.
 - **Copy Diagnostic Report** copies versions, project setup and recent log lines for a bug report.
 - Under Live Test Runner, Jest's `testTimeout` is raised to at least 30 seconds to absorb the measuring overhead.
 

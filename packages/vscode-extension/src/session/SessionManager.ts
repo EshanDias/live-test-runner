@@ -17,6 +17,7 @@ import { TestDiscoveryService } from './TestDiscoveryService';
 import type { IBatchRunner } from './IBatchRunner';
 import { RunnableFilesCache, runnableCacheKey, runnableKey } from './RunnableFiles';
 import { BatchSlots, batchSize, buildBatchQueue, promoteInQueue } from './batchQueue';
+import { testFilesImporting } from './jsImporters';
 import { CoverageStore } from '../coverage/CoverageStore';
 import { SourceCounter } from '../coverage/SourceCounter';
 import { coverageScopeOf } from '../coverage/coverageScope';
@@ -76,6 +77,8 @@ import { extensionOf, isSourceFile, NON_SOURCE_EXTENSIONS } from './sourceFiles'
  */
 /** More files than this changed on disk at once restart the session instead of one rerun per file. */
 const MAX_DISK_CHANGES_PER_FILE = 20;
+/** When the import graph cannot tell, up to this many failed test files without a trace rerun on a source save. */
+const MAX_UNTRACED_FAILURE_RERUNS = 10;
 /** Wait after the last run ends before the coverage refresh starts (a burst of saves settles first). */
 const COVERAGE_REFRESH_DELAY_MS = 750;
 
@@ -1023,6 +1026,7 @@ export class SessionManager {
         .map((fp) => this._store.findFileKey(fp) ?? fp);
       if (dependents.length > 0) {
         log.debug(`Module-graph rerun for ${path.basename(sourceFilePath)}: ${dependents.length} test file(s) load it`);
+        for (const fp of this._untracedFailures(services, sourceFilePath, projectRoot, owns)) { if (!dependents.includes(fp)) { dependents.push(fp); } }
         await this._runFiles(dependents, projectRoot, token);
         await this._typecheckRelated(services, sourceFilePath, projectRoot, token, owns);
         return dependents;
@@ -1115,6 +1119,11 @@ export class SessionManager {
       }
     }
 
+    // Failed before any test ran (no trace): the trace cannot say this save fixes them.
+    for (const fp of this._untracedFailures(services, sourceFilePath, projectRoot, owns)) {
+      if (!filesToRunFull.includes(fp)) { filesToRunFull.push(fp); }
+    }
+
     const individualCases = testCasesToRun.filter(
       (t) => !filesToRunFull.includes(t.filePath),
     );
@@ -1140,6 +1149,39 @@ export class SessionManager {
     // Scoped reruns don't produce coverage data; onSave clears the stale flag
     // once this returns — the existing counters are still valid.
     return [...new Set([...filesToRunFull, ...individualCases.map((c) => c.filePath)])];
+  }
+
+  /**
+   * Failed test files with no execution trace: they failed before any test
+   * ran (an import, syntax or setup error), so the trace links them to no
+   * source file and a trace-based rerun never picked them up — the fix was
+   * saved, the old failure stayed. They rerun when they import the saved
+   * file (the framework's import graph, Vitest's module graph, else relative
+   * JS imports). When nothing tells (the file is reached only through an
+   * alias, say), a few rerun anyway; a test file broken for another reason
+   * (a missing package) then reruns on such saves too.
+   */
+  private _untracedFailures(services: FrameworkServices, sourceFilePath: string, projectRoot: string, owns?: (filePath: string) => boolean): string[] {
+    const failed = this._store.getAllFiles()
+      .filter((f) => f.status === 'failed' && !f.excluded && this._isRunnable(f.filePath) && (!owns || owns(f.filePath)) &&
+        !this._traceStore.hasTraceFor(f.fileId) && !this._traceStore.hasTraceFor(f.filePath))
+      .map((f) => f.fileId);
+    if (failed.length === 0) { return []; }
+    const isTest = (fp: string) => this._isRunnable(fp);
+    let importers: string[] | undefined = services.batchRunner.testFilesImporting
+      ? services.batchRunner.testFilesImporting(sourceFilePath, failed, projectRoot)
+      : /\.[cm]?[jt]sx?$/i.test(sourceFilePath) ? testFilesImporting(sourceFilePath, [projectRoot], isTest) : undefined;
+    const loaded = this._traceStore.getDependentTestFiles(sourceFilePath, isTest);
+    if (loaded.length > 0) { importers = [...(importers ?? []), ...loaded]; }
+    if (importers === undefined) {
+      if (failed.length > MAX_UNTRACED_FAILURE_RERUNS) { return []; }
+      log.debug(`Also rerunning ${describeFiles(failed)}: failed before any test ran (no trace), and no import graph says whether ${failed.length === 1 ? 'it uses' : 'they use'} ${path.basename(sourceFilePath)}`);
+      return failed;
+    }
+    const linked = new Set(importers.map(runnableKey));
+    const found = failed.filter((fp) => linked.has(runnableKey(fp)));
+    if (found.length > 0) { log.debug(`Also rerunning ${describeFiles(found)}: failed before any test ran (no trace), and ${found.length === 1 ? 'imports' : 'import'} ${path.basename(sourceFilePath)}`); }
+    return found;
   }
 
   /**

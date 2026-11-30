@@ -85,15 +85,18 @@ jobs:
   # Real VS Code + real Jest against the fixture projects in e2e/fixtures
   # (plain Jest, jest.config.ts / ts-jest, async .mjs config, Create React App).
   # Every fixture's results are also compared with a plain Jest run.
+  # The scenarios run in 3 shards per OS side by side (`--shard`, balanced by
+  # e2e/timings.json): one machine took ~60 min on Windows.
   e2e:
-    name: E2E (${{ matrix.os }})
+    name: E2E (${{ matrix.os }}, ${{ matrix.shard }}/3)
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        shard: [1, 2, 3]
     runs-on: ${{ matrix.os }}
-    # Windows takes ~65 min for every scenario (Angular included); headroom for slow runners.
-    timeout-minutes: 90
+    # A Windows shard takes ~20-25 min (installs included); headroom for slow runners.
+    timeout-minutes: 45
     # The runner context (runner.temp) is only available inside steps, so
     # LTR_E2E_RUNS_DIR is set on the steps that use it.
     env:
@@ -132,13 +135,13 @@ jobs:
           restore-keys: e2e-vscode-${{ runner.os }}-
       - name: Run e2e (Linux, virtual display)
         if: runner.os == 'Linux'
-        run: xvfb-run -a node e2e/run.js --all
+        run: xvfb-run -a node e2e/run.js --all --shard=${{ matrix.shard }}/3
         env:
           LTR_E2E_RUNS_DIR: ${{ runner.temp }}/e2e
           LTR_E2E_PYTHON: ${{ steps.python.outputs.python-path }}
       - name: Run e2e
         if: runner.os != 'Linux'
-        run: node e2e/run.js --all
+        run: node e2e/run.js --all --shard=${{ matrix.shard }}/3
         env:
           LTR_E2E_RUNS_DIR: ${{ runner.temp }}/e2e
           LTR_E2E_PYTHON: ${{ steps.python.outputs.python-path }}
@@ -146,7 +149,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-logs-${{ matrix.os }}
+          name: e2e-logs-${{ matrix.os }}-${{ matrix.shard }}
           path: |
             ${{ runner.temp }}/e2e/*/report.json
             ${{ runner.temp }}/e2e/*/extension.log

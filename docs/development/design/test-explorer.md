@@ -58,6 +58,8 @@ flowchart LR
 | Mark the innermost project frame and the test's own frame | The line that threw and the line of the test that led there are the two a reader looks for | Only the test line: an error thrown in the code under test would point at the call |
 | An edited line shows no message (the line's text is remembered when first shown) | A message on the wrong line is worse than none, as with coverage bars | Move messages with edits |
 | During a run, rows are redrawn in place: file starts batched with results (50 ms), rows and data found through indexes, `content-visibility: auto` on file rows (E16) | A full redraw per started file, an attribute query and a linear search per update kept the panel's renderer at a full CPU core through a 2,500-file run (171 s of CPU in 164 s; now ~60 s), which slowed the tests themselves (~30% on a 6-core laptop) | A virtualised list: more code, and the tree's expand / scroll / selection behaviour would have to be rebuilt |
+| A redraw keeps a row on screen in place (`_scrollAnchor` / `_restoreScroll` in `testListLayout.js`: the selected row if visible, else the top one), and selecting scrolls instantly (E17) | Restoring only `scrollTop` let rows inserted above move the view, and a smooth scroll was cancelled by the next redraw, so a click could land on a different test | Smooth scroll after the run ends |
+| Discovery events change the Start button only while it is idle or discovering (`testListView.js`, E18) | A save during a session rediscovers one file, which turned a running session's button into "discovering" | A separate flag per discovery |
 
 ## Testing
 

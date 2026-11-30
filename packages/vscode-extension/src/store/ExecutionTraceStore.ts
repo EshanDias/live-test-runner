@@ -322,6 +322,11 @@ export class ExecutionTraceStore {
     return [...this._sourcesOfTestFile.keys()].filter((tf) => tf === deleted || tf.startsWith(prefix));
   }
 
+  /** The test file has trace data (it ran a line of at least one source file). */
+  hasTraceFor(testFile: string): boolean {
+    return this._sourcesOfTestFile.has(testFile);
+  }
+
   private _noteSource(testFile: string, sourceFile: string): void {
     let set = this._sourcesOfTestFile.get(testFile);
     if (!set) { set = new Set(); this._sourcesOfTestFile.set(testFile, set); }

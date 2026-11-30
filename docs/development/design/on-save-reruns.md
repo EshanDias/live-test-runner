@@ -42,6 +42,7 @@ flowchart TD
    2. **Loaded but not run:** the module graph says a test loads the file (a `?raw` import, CSS module): those test files run whole.
    3. **Used by name, not import (S6):** an asset nothing imports (Angular `templateUrl`) is replaced by the source files next to it that name it, each handled like a save, one level deep.
    4. **Related run (S5):** no trace data, or the framework's trace is off for this root (`traceOffReason`). Vitest uses a live `vitest related` batch; Jest uses `--findRelatedTests`; pytest finds the test files that import the module.
+   5. **Failed before any test ran (S17):** a test file that failed while loading (a missing export, a syntax error in what it imports) has no trace, so steps 1–4 can miss it. `_untracedFailures` adds such failed files when they import the saved file: the batch runner's `testFilesImporting` (pytest's import graph), else relative JS imports (`jsImporters`), plus the module graph. Only when no graph can tell (an alias import, a non-JS file) are they all rerun, and only if there are at most `MAX_UNTRACED_FAILURE_RERUNS` (10). A file broken for an unrelated reason therefore doesn't rerun on every save.
    Per suite, a test inside a `describe` whose tests share a variable (`TestDiscoveryService.sharedSuiteIds`, from discovery's `isSharedVars`) makes the whole file rerun (S4).
 7. **End of run.** An empty result logs "no tests depend on this file" (Q3). `_endRun` announces "finished" only when no other run is in flight (S15), then schedules the coverage refresh: test files whose coverage predates the change rerun in full once idle (S16, coverage C16), which also replaces their quick single-test results.
 
@@ -71,7 +72,7 @@ flowchart TD
 
 ## Testing
 
-- e2e: `basic-on-save`, `basic-config-save`, `basic-save-during-run`, `disk-changes`, `vitest-session`, `vitest-related`, `vitest-trace`, `pytest-on-save`, `pytest-related`, `mixed-on-save`, `coverage-editing`. The table in [the requirements](../../requirements/on-save-reruns.md) maps each requirement to its scenarios.
+- e2e: `basic-on-save`, `basic-untraced-failure`, `basic-config-save`, `basic-save-during-run`, `disk-changes`, `vitest-session`, `vitest-related`, `vitest-trace`, `pytest-on-save`, `pytest-related`, `mixed-on-save`, `coverage-editing`. The table in [the requirements](../../requirements/on-save-reruns.md) maps each requirement to its scenarios.
 - Unit: the batch queue, `vanishedFile`, the trace store.
 - Shared-variable suites (S4): `coverage-live`, unit `testDiscovery`.
 - Gaps: the debounce (S9) has no automated test yet.

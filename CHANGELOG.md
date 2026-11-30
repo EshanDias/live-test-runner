@@ -2,6 +2,19 @@
 
 Repo changelog: one line per change. What users see is in [the extension's changelog](packages/vscode-extension/CHANGELOG.md); the how and why in [docs/development/design](docs/development/design/).
 
+## [3.5.1] - 2026-11-30
+
+### Fixed
+- A test file that failed before any test ran reruns when a source file it imports is saved (`SessionManager._untracedFailures`).
+- Test lists keep their scroll place on redraw and scroll to a selected test at once (`testListLayout.js`).
+- Discovery no longer changes the Start button during a session or after a cache clear (`testListView.js`).
+
+### Changed
+- Clearing cached data rediscovers the tests; the command is now **Clear Project Cache (Stops Testing)**.
+
+### Tooling
+- CI e2e runs in 3 shards per OS (`--shard`, balanced by `e2e/timings.json`); e2e `basic-untraced-failure`.
+
 ## [3.5.0] - 2026-11-19
 
 ### Added

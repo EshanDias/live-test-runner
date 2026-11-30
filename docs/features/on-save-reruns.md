@@ -25,6 +25,7 @@ Running the whole test suite after every change is slow, so people run it rarely
    | A test file | That file |
    | A source file | Only the tests that ran a line of it. If some tests in a group share variables, the whole group reruns, so the result stays correct. |
    | A source file no test has run yet | The test files that import it, directly or through other files |
+   | A source file a broken test file imports (it failed before any of its tests ran) | That test file too, so a fix to the source shows the test passing |
    | A test or project config (`jest.config.js`, `vitest.config.ts`, `pyproject.toml`…) | Everything, because the config can change which tests exist and how they run |
 
 3. **See the result where you are.** Gutter icons turn ✓ or ✗, the Results panel updates, and coverage bars refresh.
