@@ -21,15 +21,13 @@
  *   LTR_E2E_TSJEST_REPO     a ts-jest project for scenarios that need one
  *   LTR_E2E_EXTENSION_DIR   extension folder to test (default packages/vscode-extension;
  *                           an unpacked .vsix checks the published files)
- *   LTR_E2E_WORK_DIR        where the fixture copies and their installs live (default the
- *                           temp folder; CI caches it between runs)
  *
  * Fixtures (e2e/fixtures/<name>) are copied to a temp folder whose path
  * contains spaces, and `npm install` runs there once (re-run when
  * package.json changes). Build the extension first: `pnpm build`.
  */
 
-const { spawn, execSync } = require('child_process');
+const { spawn, execSync, execFileSync } = require('child_process');
 const { killLeftovers } = require('./lib/leftovers');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -44,7 +42,7 @@ const EXT_DIR = process.env.LTR_E2E_EXTENSION_DIR
   ? path.resolve(process.env.LTR_E2E_EXTENSION_DIR)
   : path.join(ROOT, 'packages', 'vscode-extension');
 const SCENARIO_DIR = path.join(__dirname, 'scenarios');
-const WORK_ROOT = path.join(process.env.LTR_E2E_WORK_DIR || os.tmpdir(), 'ltr e2e'); // the space is deliberate
+const WORK_ROOT = path.join(os.tmpdir(), 'ltr e2e'); // the space is deliberate
 const TIMINGS = path.join(__dirname, 'timings.json');
 /** Seconds the fixtures' installs took in this run (--write-timings). */
 const installSeconds = {};
@@ -122,17 +120,17 @@ function venvPython(dir) {
 /** A fixture with requirements-e2e.txt gets a .venv (kept between runs, rebuilt when the file changes). */
 function preparePythonEnv(src, dest) {
   const req = path.join(src, 'requirements-e2e.txt');
-  // The interpreter too: a venv restored from CI's cache for another Python is rebuilt.
-  const hash = crypto.createHash('sha1').update(fs.readFileSync(req)).update(process.env.LTR_E2E_PYTHON || '').digest('hex');
+  const hash = crypto.createHash('sha1').update(fs.readFileSync(req)).digest('hex');
   const stamp = path.join(dest, '.venv', '.ltr-e2e-stamp');
   if ((fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8') : '') === hash) { return; }
   const [cmd, ...pre] = findPython();
   console.log(`[e2e] python venv + pip install in ${dest}`);
   installRuns++;
   fs.rmSync(path.join(dest, '.venv'), { recursive: true, force: true });
-  execSync([cmd, ...pre, '-m', 'venv', '.venv'].map((a) => JSON.stringify(a)).join(' '), { cwd: dest, stdio: 'inherit' });
-  execSync(`${JSON.stringify(venvPython(dest))} -m pip install --disable-pip-version-check -q -r requirements-e2e.txt`, { cwd: dest, stdio: 'inherit' });
-  fs.writeFileSync(stamp, hash);
+  // No shell: the paths come from the environment and the temp folder.
+  execFileSync(cmd, [...pre, '-m', 'venv', '.venv'], { cwd: dest, stdio: 'inherit' });
+  execFileSync(venvPython(dest), ['-m', 'pip', 'install', '--disable-pip-version-check', '-q', '-r', 'requirements-e2e.txt'], { cwd: dest, stdio: 'inherit' });
+  fs.writeFileSync(stamp, hash, { mode: 0o600 });
 }
 
 /** Empties a fixture copy, keeping every node_modules and .venv folder (at any depth) for the next run. */
@@ -263,7 +261,7 @@ function runScenario(name, exe) {
   fs.rmSync(runDir, { recursive: true, force: true });
   fs.mkdirSync(runDir, { recursive: true });
   const opened = folders.length === 1 ? workspace : path.join(runDir, 'e2e.code-workspace');
-  if (folders.length > 1) { fs.writeFileSync(opened, JSON.stringify({ folders: folders.map((f) => ({ path: f })) }, null, 2)); }
+  if (folders.length > 1) { fs.writeFileSync(opened, JSON.stringify({ folders: folders.map((f) => ({ path: f })) }, null, 2), { mode: 0o600 }); }
   const userData = path.join(runDir, 'ud');
   const extensions = path.join(runDir, 'ext');
   fs.mkdirSync(path.join(userData, 'User'), { recursive: true });
@@ -279,7 +277,7 @@ function runScenario(name, exe) {
     ...(scenario.settings || {}),
     // LTR_E2E_SETTINGS='{"liveTestRunner.speedStrict":true}': settings for this run (perf A/B comparisons).
     ...(process.env.LTR_E2E_SETTINGS ? JSON.parse(process.env.LTR_E2E_SETTINGS) : {}),
-  }, null, 2));
+  }, null, 2), { mode: 0o600 });
 
   const report = path.join(runDir, 'report.json');
   const args = [
