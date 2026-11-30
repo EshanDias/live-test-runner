@@ -122,7 +122,9 @@ function preparePythonEnv(src, dest) {
   const req = path.join(src, 'requirements-e2e.txt');
   const hash = crypto.createHash('sha1').update(fs.readFileSync(req)).digest('hex');
   const stamp = path.join(dest, '.venv', '.ltr-e2e-stamp');
-  if ((fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8') : '') === hash) { return; }
+  let current = '';
+  try { current = fs.readFileSync(stamp, 'utf8'); } catch { /* not installed yet */ }
+  if (current === hash) { return; }
   const [cmd, ...pre] = findPython();
   console.log(`[e2e] python venv + pip install in ${dest}`);
   installRuns++;
