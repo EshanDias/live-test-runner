@@ -87,9 +87,9 @@ Then just ask: *"use Live Test Runner to fix the failing tests"*. The extension 
 |---------|-------------|
 | `Start Testing` | Run all tests and start watching |
 | `Stop Testing` | End the session |
-| `Stop Testing and Clear Cache` | Stop + delete this project's cached data |
+| `Clear Project Cache (Stops Testing)` | Stop + delete this project's cached data, then list its tests again |
 | `Clear Cache and Restart Testing` | Fresh restart |
-| `Clear All Cached Data` | Delete every project's cached data (asks first) |
+| `Clear All Cached Data` | Delete every project's cached data, then list the tests again (asks first) |
 | `Select Project` | Switch the project shown (same as the Explorer's switcher) |
 | `Select Project Root` | Pin Live Test Runner to one folder (or back to all projects) |
 | `Select Python Interpreter` | pytest projects: choose the Python environment that runs the tests (remembered per project) |

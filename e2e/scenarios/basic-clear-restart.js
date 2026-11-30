@@ -3,8 +3,8 @@
  * Clear Cache and Restart Testing: stops the session, clears results and the
  * discovery cache, resyncs the views, rediscovers, and starts a new session
  * that runs everything (it used to stop after rediscovery, with the views
- * still showing the old list and Start). Stop and Clear Cache: the same
- * without the restart.
+ * still showing the old list and Start). Clear Project Cache (Stops
+ * Testing): the same, rediscovering the tests without running them.
  */
 const h = require('../lib/harness');
 
@@ -52,8 +52,10 @@ module.exports = {
         await vscode.commands.executeCommand('liveTestRunner.stopAndClearCache');
       } finally { rec.restore(); }
       t.check('stop and clear: the session stopped', !api.session.isActive());
-      t.eq('stop and clear: the store is empty', api.store.getAllFiles().length, 0);
       t.check('stop and clear: the views were resynced', rec.sent.some((m) => m.type === 'init' && m.total === 0 && m.sessionActive === false));
+      await h.waitFor(() => !api.projects.selected.discovery.isDiscovering && api.store.getAllFiles().length === fileCount, { what: 'the tests to be rediscovered' });
+      t.eq('stop and clear: every file is discovered again', api.store.getAllFiles().length, fileCount);
+      t.eq('stop and clear: nothing ran (all pending)', [...h.nodesWithStatus(api, 'passed'), ...h.nodesWithStatus(api, 'failed')].length, 0);
     }
   },
 };

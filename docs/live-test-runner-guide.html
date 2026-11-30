@@ -421,10 +421,10 @@
     <tr><th>Command</th><th>Does</th></tr>
     <tr><td>Start Testing</td><td>Runs everything and starts watching for saves</td></tr>
     <tr><td>Stop Testing</td><td>Ends the session and kills running Jest / Vitest / pytest processes</td></tr>
-    <tr><td>Stop Testing and Clear Cache</td><td>Stop, then delete everything cached for this project: discovered tests, the runnable-file list and the compiled-file cache (<kbd>Shift</kbd>+<kbd>Delete</kbd> in the views)</td></tr>
+    <tr><td>Clear Project Cache (Stops Testing)</td><td>Stop, then delete everything cached for this project: discovered tests, the runnable-file list and the compiled-file cache; its tests are then found again (<kbd>Shift</kbd>+<kbd>Delete</kbd> in the views)</td></tr>
     <tr><td>Clear Cache and Restart Testing</td><td>The same, then rediscover tests and run them all again</td></tr>
     <tr><td>Open Cached Data Folder</td><td>Opens the folders where Live Test Runner keeps its data</td></tr>
-    <tr><td>Clear All Cached Data</td><td>Asks first, then stops testing in this window and deletes the cached data of every project (other open windows keep what they are using)</td></tr>
+    <tr><td>Clear All Cached Data</td><td>Asks first, then stops testing in this window and deletes the cached data of every project (other open windows keep what they are using); the tests are then found again</td></tr>
     <tr><td>Select Project</td><td>Switch the project the views show (the Explorer's switcher row)</td></tr>
     <tr><td>Select Project Root</td><td>Pin Live Test Runner to one folder, or back to every detected project (remembered by VS Code, nothing written into the project)</td></tr>
     <tr><td>Select Python Interpreter</td><td>pytest projects: choose the Python environment that runs the tests (remembered per project)</td></tr>

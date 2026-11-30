@@ -66,6 +66,14 @@ export interface IBatchRunner {
    */
   countSources?(files: string[], projectRoot: string): Promise<void>;
 
+  /**
+   * Optional: which of `testFiles` import `sourceFile`, directly or through
+   * other project files, by the framework's own import rules (pytest: its
+   * import roots and conftest.py files). Nothing is run. Without it, JS
+   * projects follow relative imports.
+   */
+  testFilesImporting?(sourceFile: string, testFiles: string[], projectRoot: string): string[];
+
   /** Vitest: the root has type-check files (no trace) — a source save also type-checks the related ones. */
   hasTypecheckFiles?(projectRoot: string): boolean;
 

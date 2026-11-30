@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.1] - 2026-11-30
+
+- Fixing a file that a broken test file imports now reruns that test file, so old errors clear.
+- The test lists no longer jump to the top during a run, and clicking a test selects that test.
+- The Start button no longer says "discovering" after a save or a cache clear.
+- **Clear Project Cache** finds the project's tests again; **Clear All Cached Data** does it for every project.
+
 ## [3.5.0] - 2026-11-19
 
 - **Your AI assistant can use Live Test Runner**: Copilot, Cursor, Claude Code, Codex and Gemini CLI read failures, output and coverage, and rerun tests to check their fixes. Set it up with **Connect Your AI Assistant**.

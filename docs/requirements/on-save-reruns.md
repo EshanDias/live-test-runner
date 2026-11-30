@@ -22,6 +22,7 @@ What the feature must do, and how we check it does. For the plain-language descr
 | S14 | Never rerun forever because tests write files: a file that changes again during its own rerun, a written file no test uses, and many files written during a run start no further runs, and the log says so | `disk-changes` |
 | S15 | Announce "finished" once, after the last overlapping run, with progress never above 100% | `basic-save-during-run`, `vitest-save-during-run` |
 | S16 | Mark the saved file's coverage as stale until its tests have measured the new version (the rerun, or the coverage refresh after it) | `coverage-editing`, `coverage-live` |
+| S17 | When a source file is saved, also rerun the failed test files that failed before any test ran (no trace) and import it, by the framework's import rules; when no import graph can tell, rerun them if there are 10 or fewer | `basic-untraced-failure`, `pytest-related` |
 
 ⚠️ marks a requirement no automated test checks yet. Those are the first places to add one.
 

@@ -560,7 +560,9 @@ export function activate(context: vscode.ExtensionContext) {
       const ctx = sel();
       if (!ctx) { return; }
       await stopAndClear(ctx);
-      log.info('Session stopped and discovery cache cleared');
+      // Found again at once: the Explorer lists the tests instead of staying empty until Start.
+      ctx.startDiscovery();
+      log.info(`Cleared the cached data of "${ctx.name}" — testing stopped, rediscovering its tests`);
     }),
     vscode.commands.registerCommand('liveTestRunner.openDataFolder', async () => {
       type Item = vscode.QuickPickItem & { dir: string };
@@ -580,7 +582,9 @@ export function activate(context: vscode.ExtensionContext) {
       if (choice !== 'Clear All') { return; }
       for (const ctx of projects.contexts) { await stopAndClear(ctx); }
       const removed = clearAll({ ownSessionDir: LTR_SESSION_TMP_DIR, isProcessAlive });
-      log.info(`Cleared all cached data (${removed} item(s) removed)`);
+      // Projects whose tests were listed are listed again (after the files are gone, so nothing it writes is deleted).
+      for (const ctx of projects.contexts) { if (ctx.discoveryStarted) { ctx.startDiscovery(); } }
+      log.info(`Cleared all cached data (${removed} item(s) removed) — rediscovering the tests`);
       void vscode.window.showInformationMessage('Live Test Runner: all cached data cleared.');
     }),
     vscode.commands.registerCommand('liveTestRunner.clearCacheAndRestart', async () => {
