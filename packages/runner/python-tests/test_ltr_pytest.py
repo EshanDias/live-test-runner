@@ -188,6 +188,43 @@ def test_node_id_selection_runs_exactly_the_named_tests(pytester, run):
     assert sorted(cases(result)) == ["TestA test_param[a b]", "test_other"]
 
 
+def test_ignored_tests_are_deselected_by_exact_name(pytester, run):
+    """$LTR_PYTEST_DESELECT: the user's ignored tests leave the run; pytest's own
+    --deselect matches by prefix and would also drop test_ab for test_a."""
+    path = pytester.makepyfile(test_ign="""
+        import pytest
+
+        class TestA:
+            def test_one(self):
+                pass
+
+            def test_two(self):
+                pass
+
+        class TestB:
+            def test_one(self):
+                pass
+
+        @pytest.mark.parametrize("v", [1, 2])
+        def test_p(v):
+            pass
+
+        def test_a():
+            pass
+
+        def test_ab():
+            pass
+    """)
+    ignored = [[str(path), "TestA"], [str(path), "test_p"], [str(path), "test_a"]]
+    _, result, outcome = run(env={"LTR_PYTEST_DESELECT": json.dumps(ignored)})
+    assert sorted(cases(result)) == ["TestB test_one", "test_ab"]
+    outcome.assert_outcomes(passed=2, deselected=5)
+
+    # One case of a parametrized test, by its full id.
+    _, result, _ = run(env={"LTR_PYTEST_DESELECT": json.dumps([[str(path), "test_p[2]"]])})
+    assert "test_p[1]" in cases(result) and "test_p[2]" not in cases(result)
+
+
 def test_list_mode_writes_the_collected_files(pytester, run, tmp_path):
     pytester.makepyfile(test_l1="def test_a():\n    pass\n", test_l2="import nope\n")
     listing = tmp_path / "list.json"

@@ -304,6 +304,8 @@ ResultStore
 
 **Incremental summary:** A running counter tracks test counts so `getSummary()` is O(1), not O(n).
 
+**Ignored tests** (`ignoredTests` design page): the user's ignores live here only for the session (`_ignored`, ids of files / suites / tests; cleared on Stop, `clear`, `clearAll`). `setIgnored(ids, on)`, `ignoreAllExcept(keep)` (Run only these), `clearIgnored()`, `isIgnored` / `isFileIgnored` / `hasIgnored`, `ignoredNodesIn(file)`, `ignoredCounts()`. `applyIgnored(file)` marks ignored nodes `skipped` (no failures, no duration) after a run; `markFileRunning` / `markNodeRunning` leave them alone; nodes found later under an ignored parent arrive ignored; serialised nodes carry `ignored: true`.
+
 ### `ExecutionTraceStore`
 
 Derived indexes built from per-test JSONL trace files written by `JestBatchRunner` after each instrumented run. These are read-only caches — the trace files on disk are the source of truth. All three indexes are rebuilt from traces and cleared together on session reset.
@@ -393,6 +395,9 @@ Identity only — **never status or duration**. `DecorationManager` always queri
 | `rerun` | Webview → extension | User clicked rerun button |
 | `open-file` | Webview → extension | User wants to open a file |
 | `ready` | Webview → extension | Webview initialised |
+| `ignore` | ExplorerView → extension | Ignore / un-ignore rows: `{ ids, on }` (`liveTestRunner.ignoreTests`) |
+| `run-only` | ExplorerView → extension | Run only these: ignore everything else, run the picked rows (`liveTestRunner.runOnly`) |
+| `unignore-all` | ExplorerView → extension | Clear all ignores (`liveTestRunner.unignoreAll`) |
 | `route` | Extension → both | Switch view: `{ type: 'route', view: 'timeline' \| 'results' \| 'testList' \| 'timelineSidebar' }` |
 | `timeline-loading` | Extension → ResultsView | Show spinner while instrumented Jest run is in progress |
 | `timeline-ready` | Extension → both | Instrumented run complete; carries serialised `TimelineStore` |
@@ -601,6 +606,7 @@ All in `packages/vscode-extension/package.json`:
 |---------|------|
 | Wire everything | `packages/vscode-extension/src/extension.ts` |
 | Projects of the workspace (detection rules) | `packages/runner/src/framework/projectDiscovery.ts` |
+| Ignored tests (state, runs, filters) | `packages/vscode-extension/src/store/ResultStore.ts`, `session/SessionManager.ts` (`setIgnored` / `runOnly` / `_runFiles`), `packages/runner/src/ignoredTests.ts` |
 | Which framework runs a test file (mixed projects) | `packages/runner/src/framework/frameworkRouting.ts` (rules), `packages/vscode-extension/src/framework/FrameworkRouter.ts` |
 | Per-project state, selected project, gate | `packages/vscode-extension/src/project/ProjectRegistry.ts`, `ProjectContext.ts` |
 | Timeline contracts | `packages/vscode-extension/src/timeline/IInstrumentedRunner.ts` |

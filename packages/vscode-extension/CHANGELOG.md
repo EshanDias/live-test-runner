@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.6.0] - Unreleased
+
+- **Ignore tests until Stop**: click ⊘ on a test, suite or file to keep it out of Start and on-save reruns. ▶ Run still runs it.
+- Cmd/Ctrl-click or Shift-click several tests, then **Ignore** them or **▶ Run only these**.
+
 ## [3.5.1] - 2026-11-30
 
 - Fixing a file that a broken test file imports now reruns that test file, so old errors clear.

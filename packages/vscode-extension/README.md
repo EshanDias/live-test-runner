@@ -39,6 +39,7 @@
 
 - ⚡ **Reruns on save** — only the tests that ran the code you changed. Changes from `git pull` or a branch switch rerun too.
 - 🌳 **Test tree** — every file, suite and test on open. Score cards (Total · Passed · Failed, plus **Running** while tests run) filter it with one click.
+- ⊘ **Ignore tests until Stop** — a slow or broken test, suite or file stays out of Start and saves; nothing in your project changes. Cmd/Ctrl-click several and **▶ Run only these**.
 - 🎨 **In the editor** — ✓ / ✗ gutter icons, inline durations, `▶ Run` · `▷ Debug` · `◈ Results` above every test.
 - ❌ **Failures where they happen** — the reason on the failing line (`✗ Expected 3, received 2`); hover for the full message, **Show diff**, and **Update snapshot** for a changed Jest, Vitest or Angular snapshot (asks first).
 - 📊 **Coverage** — green / amber / red bars per line; hover a line to see which tests ran it. Always the current numbers: delete a test or a file and they follow. The bars never shift your code and follow your edits; hide them with the 👁 button in the editor title.
@@ -100,6 +101,7 @@ Then just ask: *"use Live Test Runner to fix the failing tests"*. The extension 
 | `Open Guide` | Open the user guide in an editor tab |
 | `Connect Your AI Assistant` | Set up Copilot, Cursor, Claude Code, Codex, Gemini CLI and others |
 | `Fix Failing Test with AI` | Ask your AI assistant to fix the failing test under the cursor |
+| `Un-ignore All Tests` | Bring back every test ignored with ⊘ (they run again while testing is on) |
 
 > **Tip:** Shift-click **⏹ Stop** to stop and clear cache in one click.
 

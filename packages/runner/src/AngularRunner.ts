@@ -75,6 +75,10 @@ export class AngularRunner extends VitestRunner {
     return live;
   }
 
+  protected override nameFilterArgs(pattern: string): string[] {
+    return ['--filter', pattern];
+  }
+
   protected override leadingArgs(request: RunRequest): string[] {
     const project = this.projectFor(request);
     return ['test', ...(project ? [project.name] : [])];

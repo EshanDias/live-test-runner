@@ -107,6 +107,15 @@ export abstract class BaseWebviewProvider
             fullName: msg.fullName,
           });
           break;
+        case 'ignore':
+          vscode.commands.executeCommand('liveTestRunner.ignoreTests', { ids: msg.ids, on: msg.on !== false });
+          break;
+        case 'run-only':
+          vscode.commands.executeCommand('liveTestRunner.runOnly', { ids: msg.ids });
+          break;
+        case 'unignore-all':
+          vscode.commands.executeCommand('liveTestRunner.unignoreAll');
+          break;
         case 'open-file':
           if (msg.filePath) {
             const uri  = vscode.Uri.file(msg.filePath);

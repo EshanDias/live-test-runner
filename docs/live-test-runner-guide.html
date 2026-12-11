@@ -126,6 +126,7 @@
     <div class="group">Features</div>
     <a href="#explorer">Test Explorer</a>
     <a href="#on-save">Reruns on save</a>
+    <a href="#ignoring-tests">Ignoring tests</a>
     <a href="#editor">Editor integration</a>
     <a href="#results">Results panel</a>
     <a href="#coverage">Code coverage</a>
@@ -211,6 +212,20 @@
     <li>Files run in batches across parallel Jest processes. Results stream in file by file.</li>
     <li>If an instrumented batch returns no results, those files are retried with plain Jest, one at a time. This is logged as a warning.</li>
   </ul>
+</section>
+
+<!-- ───────────────────────── Ignoring tests ───────────────────────── -->
+<section id="ignoring-tests">
+  <h2>Ignoring tests</h2>
+  <p>Keep a slow, flaky or broken test out of the way until you press <b>Stop</b>. Nothing in your project changes (no <code>it.skip</code> to remember to undo).</p>
+  <ul>
+    <li><b>⊘ on a row</b> (hover a file, suite or test in the Test Explorer): ignores it. Start and on-save reruns leave it out: an ignored file never starts, an ignored suite or test is left out of its file's run by its exact name (a test of the same name elsewhere still runs).</li>
+    <li><b>Shown</b> struck through with ⊘. It counts in the total, not as passed or failed; a bar above the list says how many tests are ignored, with <b>Show</b> (only what is ignored) and <b>Un-ignore all</b>, and the status bar adds "· 5 ignored".</li>
+    <li><b>▶ Run</b> or <b>▷ Debug</b> on an ignored test still runs it and shows the result; it stays ignored.</li>
+    <li><b>Several at once</b>: <kbd>Cmd</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) or <kbd>Shift</kbd>-click rows, then <b>⊘ Ignore</b>, <b>Un-ignore</b> or <b>▶ Run only these</b>, which ignores everything else and runs your pick.</li>
+    <li><b>Un-ignore</b> (⊘ again, the bar, or <b>Un-ignore All Tests</b>) runs those tests again at once while testing is on. <b>Stop</b> un-ignores everything; nothing is stored.</li>
+  </ul>
+  <p class="muted">Coverage shows what the tests that ran covered. Before a source file has a trace, a save may let the framework start an ignored file (<code>--findRelatedTests</code>, <code>vitest related</code>); its result is not shown.</p>
 </section>
 
 <!-- ───────────────────────── Editor ───────────────────────── -->
@@ -439,6 +454,7 @@
     <tr><td>Hide / Show Coverage in Editor</td><td>Turns the coverage bars and hover off or on (also the eye button in the editor title)</td></tr>
     <tr><td>Connect Your AI Assistant</td><td>Set up Copilot, Cursor, Claude Code, Codex, Gemini CLI or another assistant (see <a href="#ai-assistants">AI assistants</a>)</td></tr>
     <tr><td>Fix Failing Test with AI</td><td>Asks your AI assistant to fix the failing test under the cursor (else the first failure)</td></tr>
+    <tr><td>Un-ignore All Tests</td><td>Brings back every test ignored with ⊘ (see <a href="#ignoring-tests">Ignoring tests</a>); they run again while testing is on</td></tr>
     <tr><td>Open Settings</td><td>Opens Settings filtered to Live Test Runner (also the gear in the Test Explorer title)</td></tr>
     <tr><td>Dump Trace Store <span class="muted">(devMode)</span></td><td>Prints the internal trace indexes</td></tr>
   </table></div>

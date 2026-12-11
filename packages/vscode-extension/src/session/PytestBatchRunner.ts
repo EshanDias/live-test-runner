@@ -33,6 +33,7 @@ import {
   pytestExitReason,
   pytestSettings,
   tail,
+  pytestIgnoreEnv,
 } from '@live-test-runner/runner';
 import { BatchRunOptions, IBatchRunner, RelatedRunOptions } from './IBatchRunner';
 import { PythonImportGraph, pythonImportRoots } from './pythonImports';
@@ -202,7 +203,7 @@ export class PytestBatchRunner implements IBatchRunner {
     const coverageDir = this._coverage ? path.join(this._coverage.sessionDir, 'pytest-coverage', batch) : undefined;
     try {
       runner.setProjectRoot(projectRoot);
-      live = await runner.liveCommand(filePaths, { coverageDir });
+      live = await runner.liveCommand(filePaths, { coverageDir, ignoreEnv: pytestIgnoreEnv(projectRoot, options.ignored ?? []) });
     } catch (err) {
       log.error(`${batch}: could not build the pytest command for ${projectRoot}`, err);
       release();
