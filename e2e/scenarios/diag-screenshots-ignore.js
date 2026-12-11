@@ -57,7 +57,7 @@ module.exports = {
       await vscode.commands.executeCommand('liveTestRunner.startTesting');
       await h.settle(api);
 
-      // 1. A test and a whole file ignored: struck-through rows, ⊘ icons, the ignored bar.
+      // 1. A test and a whole file ignored: struck-through rows, ⊘ icons, Un-ignore all in the toolbar.
       const test = h.nodeByName(api, 'src/math.test.js', 'Math utils divides numbers');
       const file = h.fileBySuffix(api, 'src/strings.test.js');
       await vscode.commands.executeCommand('liveTestRunner.ignoreTests', { ids: [test.id, file.fileId], on: true });
@@ -66,6 +66,12 @@ module.exports = {
       await vscode.commands.executeCommand('liveTestRunner.revealTestInPanel', { testFileId: test.fileId, fullName: test.fullName });
       await vscode.commands.executeCommand('workbench.view.extension.liveTestRunnerContainer');
       await h.sleep(1000);
+      const tb = await inExplorer(port, `(doc) => {
+        const b = doc.querySelector('#btnUnignoreAll');
+        return { shown: !!b && getComputedStyle(b).display !== 'none', title: b && b.title, banner: !!doc.querySelector('#ignoreBar') };
+      }`);
+      t.check('Un-ignore all shows in the list toolbar while tests are ignored', tb && tb.shown, JSON.stringify(tb));
+      t.check('no ignored banner above the list', tb && !tb.banner);
       await shot('ignored-tests', clip);
 
       // 2. Two rows picked with Cmd/Ctrl-click: the selection bar.
@@ -89,6 +95,13 @@ module.exports = {
       t.check('Run only these: the two picked are not', !api.store.isIgnored(named('Math utils adds numbers').id) && !api.store.isIgnored(named('Math utils multiplies numbers').id));
       t.eq('Run only these: both ran', [named('Math utils adds numbers').status, named('Math utils multiplies numbers').status], ['passed', 'passed']);
       await shot('run-only', clip);
+
+      // 4. Un-ignore all from the toolbar: nothing ignored, the button hides.
+      await inExplorer(port, `(doc) => { doc.querySelector('#btnUnignoreAll').click(); return true; }`);
+      await h.waitFor(() => !api.store.hasIgnored(), { what: 'Un-ignore all' });
+      await h.sleep(500);
+      const hidden = await inExplorer(port, `(doc) => getComputedStyle(doc.querySelector('#btnUnignoreAll')).display === 'none'`);
+      t.check('Un-ignore all: the toolbar button hides again', hidden === true);
     } finally {
       cdp.close();
       await vscode.commands.executeCommand('liveTestRunner.stopTesting');

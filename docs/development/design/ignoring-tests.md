@@ -22,7 +22,7 @@ flowchart LR
 | `packages/runner/src/ignoredTests.ts` | `jestIgnorePattern`, `vitestIgnorePattern` (negative look-ahead over full names), `pytestIgnoreEnv` |
 | `packages/runner/src/framework/pytest/ltr_pytest.py` → `pytest_collection_modifyitems` | Deselects `$LTR_PYTEST_DESELECT` tests by exact node id |
 | `src/session/{Jest,Vitest,Pytest}BatchRunner.ts` | Put `BatchRunOptions.ignored` on the command line (Angular goes through the Vitest batch runner; `AngularRunner.nameFilterArgs` uses `--filter`) |
-| `src/webview/testListLayout.js`, `src/webview/views/testListView.js` | ⊘ row button, struck-through rows, multi-select, the ignored bar and the selection bar |
+| `src/webview/testListLayout.js`, `src/webview/views/testListView.js` | ⊘ row button, struck-through rows, multi-select, the selection bar, **Un-ignore all** in the list toolbar (shown only while anything is ignored) |
 | `src/ai/tools.ts` | `ignored` in `LTR_get_status` and `LTR_list_tests`; "run everything" skips ignored files |
 
 ## How it works
@@ -43,6 +43,7 @@ flowchart LR
 | Decision | Reason | Alternatives considered |
 |---|---|---|
 | Until Stop, in memory only | Nothing new is stored, so there is no privacy change; skipping in code already covers "always" | Remembered per workspace (would need storage and a `PRIVACY.md` entry) |
+| **Un-ignore all** is a toolbar button, shown only while anything is ignored | Ignored rows stay in the list, struck through, so the toolbar needs only the way back; the **Ignored** filter shows just them | A banner above the list with the count, **Show** and **Un-ignore all** (it took space and repeated what the rows show) |
 | Ignored tests show `skipped` + `ignored` | The counts and the status bar stop treating an ignored failure as a failure; the flag tells it apart from `it.skip` | A new `ignored` status (every consumer of `TestStatus` would need a case) |
 | Negative name patterns, one file per batch | One process per file only when needed; a pattern spans every file of its batch, so sharing a batch could leave out a same-named test elsewhere | One pattern per batch (wrong tests skipped); editing the test files (never touch the project) |
 | pytest by our plugin, not `--deselect` | `--deselect` matches node-id prefixes (`test_a` would also drop `test_ab`) | `-k` (matches substrings and markers) |

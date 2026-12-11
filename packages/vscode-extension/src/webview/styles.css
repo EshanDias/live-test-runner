@@ -772,7 +772,6 @@ body {
 .test-row.ignored .row-name { opacity: 0.55; text-decoration: line-through; text-decoration-color: var(--vscode-descriptionForeground); }
 .test-row.ignored .row-ignore { display: inline-flex; align-items: center; color: var(--vscode-foreground); }
 .test-row.multi-selected { background: var(--vscode-list-inactiveSelectionBackground, rgba(128,128,128,0.25)); outline: 1px solid var(--vscode-focusBorder, transparent); outline-offset: -1px; }
-.ignore-bar,
 .multi-bar {
   display: flex;
   align-items: center;
@@ -785,12 +784,10 @@ body {
   background: var(--vscode-editorWidget-background, rgba(128,128,128,0.1));
   border: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.3));
 }
-.ignore-bar.hidden,
-.multi-bar.hidden { display: none; }
+.multi-bar.hidden,
+.toolbar-icon-btn.hidden { display: none; }
 .multi-bar-text { flex: 0 0 auto; color: var(--vscode-descriptionForeground); margin-right: auto; white-space: nowrap; }
-.ignore-bar-text { flex: 1 1 0; min-width: 0; color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .multi-bar { flex-wrap: wrap; }
-.ignore-bar { flex-wrap: nowrap; }
 .bar-btn { flex-shrink: 0; white-space: nowrap; }
 .bar-btn {
   background: var(--vscode-button-secondaryBackground, rgba(128,128,128,0.2));

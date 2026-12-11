@@ -6,7 +6,7 @@ Repo changelog: one line per change. What users see is in [the extension's chang
 
 ### Added
 - Ignore a file, suite or test until Stop (`ResultStore.setIgnored`, `SessionManager.setIgnored`); left out by name: Jest / Vitest / Angular negative patterns (`packages/runner/src/ignoredTests.ts`), pytest by exact node id (`$LTR_PYTEST_DESELECT`).
-- Explorer: ⊘ row button, multi-select with a selection bar, **Run only these**, an ignored bar; command **Un-ignore All Tests**.
+- Explorer: ⊘ row button, multi-select with a selection bar, **Run only these**, **Un-ignore all** in the list toolbar; command **Un-ignore All Tests**.
 - AI tools report ignored tests (`LTR_get_status`, `LTR_list_tests`).
 
 ### Tooling

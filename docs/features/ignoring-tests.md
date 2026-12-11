@@ -23,7 +23,7 @@ Hover a file, suite or test in the Test Explorer and click **⊘**. It is ignore
 |---|---|
 | **Start** and **on-save reruns** | Leave it out. An ignored file never starts; an ignored suite or test is left out of its file's run |
 | **▶ Run** / **▷ Debug** on it | Runs it anyway, and shows the result |
-| The Explorer | Shows it struck through with ⊘; a bar says how many tests are ignored, with **Show** and **Un-ignore all** |
+| The Explorer | Shows it struck through with ⊘. While anything is ignored, the list toolbar has **Un-ignore all** (⊘, next to *Show failures only*) and the status filter has **Ignored** |
 | The counts | It counts in the total, not as passed or failed. The status bar adds "· 5 ignored" |
 | AI assistants | `LTR_get_status` and `LTR_list_tests` report it as ignored |
 
@@ -31,7 +31,7 @@ Hover a file, suite or test in the Test Explorer and click **⊘**. It is ignore
 
 **Run only these** ignores everything except what you picked, then runs it. Use it to work on a few tests without the rest of the suite running on every save.
 
-**Un-ignore** (⊘ again, the bar, or *Live Test Runner: Un-ignore All Tests*) runs those tests again straight away while testing is on. **Stop** un-ignores everything.
+**Un-ignore** (⊘ again on the row, **Un-ignore all** in the list toolbar, or *Live Test Runner: Un-ignore All Tests*) runs those tests again straight away while testing is on. **Stop** un-ignores everything.
 
 ### Example
 

@@ -17,7 +17,7 @@ What the feature must do, and how we check it does. For the plain-language descr
 | I9 | Pick several rows with Cmd/Ctrl-click and Shift-click; the selection bar ignores, un-ignores or runs only them | `diag-screenshots-ignore` |
 | I10 | A related run the framework picks (no name filter possible) shows no result for an ignored file and puts its ignored tests back to ignored | `ignoredTests.test.ts` (`applyIgnored`) ⚠️ no e2e |
 | I11 | Report ignored tests to AI assistants (`LTR_get_status` counts, `ignored: true` in `LTR_list_tests`); an assistant's "run everything" leaves ignored files out | ⚠️ no test yet |
-| I12 | Show the ignored count in the Explorer's bar (with Show / Un-ignore all) and the status bar | `diag-screenshots-ignore` |
+| I12 | While anything is ignored: **Un-ignore all** (⊘) in the list toolbar, an **Ignored** status filter and "· N ignored" in the status bar; no banner above the list | `diag-screenshots-ignore` |
 
 ⚠️ marks a requirement no automated test checks yet.
 

@@ -111,17 +111,11 @@
       <span class="list-toolbar-label" id="listCount"></span>
       <div class="list-toolbar-actions">
         <button class="toolbar-icon-btn" id="btnFailuresOnly" title="Show failures only" data-active="false">✗</button>
+        <button class="toolbar-icon-btn hidden" id="btnUnignoreAll" title="Un-ignore all tests">⊘</button>
         <button class="toolbar-icon-btn" id="btnCollapseAll"  title="Collapse all">⊟</button>
         <button class="toolbar-icon-btn" id="btnExpandAll"    title="Expand all">⊞</button>
         <button class="toolbar-icon-btn" id="btnFolderView"   title="Toggle folder view" data-active="false">⊿</button>
       </div>
-    </div>
-
-    <!-- Ignored until Stop: how much, show them, un-ignore all -->
-    <div class="ignore-bar hidden" id="ignoreBar" role="status">
-      <span class="ignore-bar-text" id="ignoreText"></span>
-      <button class="bar-btn" id="btnShowIgnored" title="Show only what is ignored">Show</button>
-      <button class="bar-btn" id="btnUnignoreAll" title="Un-ignore everything (it runs again while the session is on)">Un-ignore all</button>
     </div>
 
     <!-- Several rows picked (Cmd/Ctrl-click, Shift-click) -->
@@ -351,25 +345,21 @@
     if (!visible && _statusFilter === 'running') { _applyStatusFilter('all'); }
   }
 
-  /** The ignored bar: shown while anything is ignored (until Stop). */
+  /** "Un-ignore all" in the list toolbar and the "Ignored" filter: shown while anything is ignored (until Stop). */
   function _updateIgnoreBar() {
-    const bar = _q('ignoreBar');
-    if (!bar || !_list) { return; }
+    const btn = _q('btnUnignoreAll');
+    if (!btn || !_list) { return; }
     const { files, tests } = _list.ignoredCounts();
     const any = files > 0 || tests > 0;
-    bar.classList.toggle('hidden', !any);
+    btn.classList.toggle('hidden', !any);
     const opt = _q('statusFilterIgnored');
     if (opt) { opt.hidden = !any; }
     if (!any) {
       if (_statusFilter === 'ignored') { _applyStatusFilter('all'); }
       return;
     }
-    _q('btnShowIgnored').textContent = _statusFilter === 'ignored' ? 'Show all' : 'Show';
-    const parts = [];
-    if (tests > 0) { parts.push(`${tests} test${tests === 1 ? '' : 's'}`); }
-    if (files > 0 && tests === 0) { parts.push(`${files} file${files === 1 ? '' : 's'}`); }
-    _q('ignoreText').textContent = `⊘ ${parts.join(', ')} ignored`;
-    _q('ignoreText').title = `${parts.join(', ')} ignored until you press Stop: Start and saves leave ${tests + files === 1 ? 'it' : 'them'} out; ▶ Run still runs ${tests + files === 1 ? 'it' : 'them'}.`;
+    const what = tests > 0 ? `${tests} test${tests === 1 ? '' : 's'}` : `${files} file${files === 1 ? '' : 's'}`;
+    btn.title = `Un-ignore all (${what} ignored until Stop)`;
   }
 
   /** The selection bar: shown while rows are picked. */
@@ -731,10 +721,6 @@
       _list.onMultiChange = _updateMultiBar;
 
       // ── Ignored tests (until Stop) ──────────────────────────────────────────
-      _q('btnShowIgnored').addEventListener('click', () => {
-        _applyStatusFilter(_statusFilter === 'ignored' ? 'all' : 'ignored');
-        _updateIgnoreBar();
-      });
       _q('btnUnignoreAll').addEventListener('click', () => vscode.postMessage({ type: 'unignore-all' }));
       const _picked = () => { const ids = _list.multiIds(); _list.clearMulti(); return ids; };
       _q('btnMultiIgnore').addEventListener('click', () => vscode.postMessage({ type: 'ignore', ids: _picked(), on: true }));
