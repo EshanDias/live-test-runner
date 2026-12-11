@@ -223,7 +223,7 @@
     <li><b>Shown</b> struck through with ⊘. It counts in the total, not as passed or failed; while anything is ignored, the list toolbar has <b>Un-ignore all</b> (⊘, next to <i>Show failures only</i>), the status filter has <b>Ignored</b>, and the status bar adds "· 5 ignored".</li>
     <li><b>▶ Run</b> or <b>▷ Debug</b> on an ignored test still runs it and shows the result; it stays ignored.</li>
     <li><b>Several at once</b>: <kbd>Cmd</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) or <kbd>Shift</kbd>-click rows, then <b>⊘ Ignore</b>, <b>Un-ignore</b> or <b>▶ Run only these</b>, which ignores everything else and runs your pick.</li>
-    <li><b>Un-ignore</b> (⊘ again on the row, <b>Un-ignore all</b> in the list toolbar, or <b>Un-ignore All Tests</b>) runs those tests again at once while testing is on. <b>Stop</b> un-ignores everything; nothing is stored.</li>
+    <li><b>Un-ignore</b> (⊘ again on the row, <b>Un-ignore all</b> in the list toolbar, or <b>Un-ignore All Tests</b>) runs those tests again at once while testing is on. Inside an ignored file or suite you can un-ignore just one test or suite: it runs, the rest stays ignored. <b>Stop</b> un-ignores everything; nothing is stored.</li>
   </ul>
   <p class="muted">Coverage shows what the tests that ran covered. Before a source file has a trace, a save may let the framework start an ignored file (<code>--findRelatedTests</code>, <code>vitest related</code>); its result is not shown.</p>
 </section>

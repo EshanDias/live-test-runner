@@ -3,7 +3,8 @@
  * Ignore tests until Stop, end to end on a real framework: an ignored test,
  * suite and file stay out of Start and on-save reruns (a same-named test
  * elsewhere still runs), an explicit ▶ Run still runs one, "Run only these"
- * ignores everything else, Un-ignore all runs them again, Stop forgets it all.
+ * ignores everything else, un-ignoring one test inside an ignored file runs
+ * just it, Un-ignore all runs them again, Stop forgets it all.
  */
 const fs = require('fs');
 const path = require('path');
@@ -78,6 +79,19 @@ async function ignoreTestsScenario({ api, t, vscode, workspace }, spec) {
   t.eq('un-ignore all: nothing ignored', api.store.hasIgnored(), false);
   t.eq('un-ignore all: the test ran', status(spec.file, spec.test), 'passed');
   t.check('un-ignore all: the file ran', tests(api, F.fileId).some((n) => n.status === 'passed' || n.status === 'failed'), JSON.stringify(tests(api, F.fileId).map((n) => n.status)));
+
+  // ── Un-ignore one test inside an ignored file: it runs, the rest stays ignored ──
+  const A = h.fileBySuffix(api, spec.file);
+  await ignore(vscode, [A.fileId]);
+  mark = h.rawMark(api);
+  await ignore(vscode, [T.id], false);
+  await h.settle(api);
+  t.eq('un-ignore inside an ignored file: the test is not ignored', api.store.isIgnored(T.id), false);
+  t.eq('un-ignore inside an ignored file: the test ran', status(spec.file, spec.test), 'passed');
+  t.check('un-ignore inside an ignored file: the sibling stays ignored', api.store.isIgnored(h.nodeByName(api, spec.file, spec.sibling).id));
+  t.eq('un-ignore inside an ignored file: the sibling shows skipped', status(spec.file, spec.sibling), 'skipped');
+  await vscode.commands.executeCommand('liveTestRunner.unignoreAll');
+  await h.settle(api);
 
   // ── Run only these ────────────────────────────────────────────────────
   mark = h.rawMark(api);

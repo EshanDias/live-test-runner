@@ -115,6 +115,37 @@ describe('Ignored tests (ResultStore)', () => {
     expect(s.isIgnored(id(B, 'U', 't4'))).toBe(false);
   });
 
+  it('un-ignoring a test inside an ignored file or suite splits that ignore: the rest stays ignored', () => {
+    const s = store();
+    s.setIgnored([A], true);
+    s.setIgnored([id(A, 'S', 't1')], false);
+    expect(s.isIgnored(id(A, 'S', 't1'))).toBe(false);
+    expect(s.isIgnored(id(A, 'S', 't2'))).toBe(true);
+    expect(s.isIgnored(id(A, 'T', 't3'))).toBe(true);
+    expect(s.isFileIgnored(A)).toBe(false); // the file runs again, leaving the rest out by name
+    expect(s.ignoredNodesIn(A).map((n) => n.fullName).sort()).toEqual(['S t2', 'T']);
+    expect(status(s, id(A, 'S', 't1'))).toBe('pending');
+    expect(status(s, id(A, 'S', 't2'))).toBe('skipped');
+
+    const s2 = store();
+    s2.setIgnored([id(A, 'S')], true);
+    s2.setIgnored([id(A, 'S', 't2')], false);
+    expect(s2.ignoredNodesIn(A).map((n) => n.fullName)).toEqual(['S t1']);
+  });
+
+  it('un-ignoring a suite or file un-ignores everything in it', () => {
+    const s = store();
+    s.setIgnored([A], true);
+    s.setIgnored([id(A, 'S')], false);
+    expect(s.isIgnored(id(A, 'S', 't1')) || s.isIgnored(id(A, 'S', 't2'))).toBe(false);
+    expect(s.isIgnored(id(A, 'T', 't3'))).toBe(true);
+
+    const s2 = store();
+    s2.setIgnored([id(A, 'S', 't1'), id(A, 'T')], true);
+    s2.setIgnored([A], false);
+    expect(s2.hasIgnored()).toBe(false);
+  });
+
   it('clearIgnored (Stop) un-ignores everything; the tree carries the flag for the panel', () => {
     const s = store();
     s.setIgnored([id(A, 'S', 't1'), B], true);

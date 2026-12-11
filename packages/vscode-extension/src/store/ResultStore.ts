@@ -512,11 +512,43 @@ export class ResultStore {
     for (const id of ids) {
       const fileId = this.files.has(id) ? id : this.nodes.get(id)?.fileId;
       if (!fileId) { continue; }
-      if (on) { this._ignored.add(id); } else { this._ignored.delete(id); }
+      if (on) { this._ignored.add(id); } else { this._unignore(id, fileId); }
       touched.add(fileId);
     }
     for (const fileId of touched) { this.applyIgnored(fileId); }
     return [...touched];
+  }
+
+  /**
+   * Un-ignores a file, suite or test, and everything in it. Ignored through
+   * its file or a suite around it, that ignore is split: the file / suite is
+   * un-ignored and its other children stay ignored one by one.
+   */
+  private _unignore(id: string, fileId: string): void {
+    const node = this.nodes.get(id);
+    if (!node) {
+      this._ignored.delete(fileId);
+      for (const n of this.nodes.ofFile(fileId)) { this._ignored.delete(n.id); }
+      return;
+    }
+    // The path from the file down to the node: [file, root suite, …, node].
+    const path: string[] = [];
+    for (let n: TestNode | undefined = node; n; n = n.parentId ? this.nodes.get(n.parentId) : undefined) { path.unshift(n.id); }
+    path.unshift(fileId);
+    const childrenOf = (pid: string) => pid === fileId ? this.files.get(fileId)?.rootNodeIds ?? [] : this.nodes.get(pid)?.children ?? [];
+    const top = path.slice(0, -1).findIndex((pid) => this._ignored.has(pid));
+    if (top >= 0) {
+      for (let i = top; i < path.length - 1; i++) {
+        this._ignored.delete(path[i]);
+        for (const c of childrenOf(path[i])) { if (c !== path[i + 1]) { this._ignored.add(c); } }
+      }
+    }
+    this._ignored.delete(id);
+    for (const n of this.nodes.ofFile(fileId)) {
+      for (let p = n.parentId; p; p = this.nodes.get(p)?.parentId ?? null) {
+        if (p === id) { this._ignored.delete(n.id); break; }
+      }
+    }
   }
 
   /**

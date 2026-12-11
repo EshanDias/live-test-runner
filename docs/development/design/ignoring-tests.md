@@ -44,6 +44,7 @@ flowchart LR
 |---|---|---|
 | Until Stop, in memory only | Nothing new is stored, so there is no privacy change; skipping in code already covers "always" | Remembered per workspace (would need storage and a `PRIVACY.md` entry) |
 | **Un-ignore all** is a toolbar button, shown only while anything is ignored | Ignored rows stay in the list, struck through, so the toolbar needs only the way back; the **Ignored** filter shows just them | A banner above the list with the count, **Show** and **Un-ignore all** (it took space and repeated what the rows show) |
+| Un-ignoring inside an ignored file / suite splits that ignore | The file or suite is un-ignored and its other children are ignored one by one (`ResultStore._unignore`), so the chosen test runs and the file runs with a name filter for the rest | Refusing it (the row offered Un-ignore but nothing changed) |
 | Ignored tests show `skipped` + `ignored` | The counts and the status bar stop treating an ignored failure as a failure; the flag tells it apart from `it.skip` | A new `ignored` status (every consumer of `TestStatus` would need a case) |
 | Negative name patterns, one file per batch | One process per file only when needed; a pattern spans every file of its batch, so sharing a batch could leave out a same-named test elsewhere | One pattern per batch (wrong tests skipped); editing the test files (never touch the project) |
 | pytest by our plugin, not `--deselect` | `--deselect` matches node-id prefixes (`test_a` would also drop `test_ab`) | `-k` (matches substrings and markers) |

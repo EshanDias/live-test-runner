@@ -31,7 +31,7 @@ Hover a file, suite or test in the Test Explorer and click **⊘**. It is ignore
 
 **Run only these** ignores everything except what you picked, then runs it. Use it to work on a few tests without the rest of the suite running on every save.
 
-**Un-ignore** (⊘ again on the row, **Un-ignore all** in the list toolbar, or *Live Test Runner: Un-ignore All Tests*) runs those tests again straight away while testing is on. **Stop** un-ignores everything.
+**Un-ignore** (⊘ again on the row, **Un-ignore all** in the list toolbar, or *Live Test Runner: Un-ignore All Tests*) runs those tests again straight away while testing is on. Inside an ignored file or suite you can un-ignore just one test or suite: it runs, the rest stays ignored. **Stop** un-ignores everything.
 
 ### Example
 
