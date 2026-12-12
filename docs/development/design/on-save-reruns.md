@@ -60,6 +60,10 @@ flowchart TD
 | More than 20 files (`MAX_DISK_CHANGES_PER_FILE`) while idle | Full restart (S12), unless the same set triggered the last restart (`_lastDiskRestart`) | A branch switch: a rerun per file would be slower than one full run |
 | More than 20 files written during a run | No rerun, an INFO line says why | Restarting would write them all again, forever |
 
+### Folders created during a session (S8, S11)
+
+VS Code's watcher on Linux can miss files written into a folder right after it appears, and later edits there (a new Go package, a generator, an agent writing several files). When a folder is created, `extension.ts` looks inside it 500 ms later and treats each file as created (`TestDiscoveryService.fileAppeared`, `ExternalChanges.fileChanged`). On Linux it also watches that folder and its subfolders with Node's own watcher (`fs.watch`, at most 50 folders, only inside a test project). Windows is left out: a watched folder can't be deleted there.
+
 ## Design decisions
 
 | Decision | Reason | Alternatives considered |
