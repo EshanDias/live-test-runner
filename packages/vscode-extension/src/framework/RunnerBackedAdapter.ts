@@ -357,6 +357,9 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
       // a location from Jest, use the template's so "go to file" finds the
       // test.each(...) call.
       const line = tc.location?.line ?? (leafTemplate ? store.getNode(leafTemplate.id)?.line : undefined);
+      // A suite found statically with no tests of its own that ran as a plain test (Go: dynamic subtests that never came).
+      const existingNode = store.getNode(testNodeId);
+      if (existingNode?.type === 'suite' && existingNode.children.length === 0) { store.setNodeType(testNodeId, 'test'); }
       store.nodeStarted(
         filePath,
         testNodeId,
@@ -398,7 +401,8 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
     for (const tc of suiteResults) {
       const id = makeNodeId(filePath, tc.ancestorTitles, tc.title);
       const node = store.getNode(id);
-      if (!node || node.type !== 'suite') { continue; } // its subtests were not part of this result
+      if (!node) { continue; } // its subtests were not part of this result
+      if (node.type === 'test') { store.setNodeType(id, 'suite'); } // a test that turned out to have subtests
       if (opts?.nodeId && !(id === opts.nodeId || id.startsWith(opts.nodeId + '::') || opts.nodeId.startsWith(id + '::'))) { continue; }
       if (opts?.fullNames && !requested(opts.fullNames, tc.fullName)) { continue; }
       const status: TestStatus = tc.status === 'passed' ? 'passed' : tc.status === 'failed' ? 'failed' : 'skipped';

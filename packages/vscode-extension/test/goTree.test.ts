@@ -65,3 +65,28 @@ describe('Go subtests in the store', () => {
     expect(store.getNode(makeNodeId(FILE, [], 'TestR'))?.status).toBe('passed');
   });
 });
+
+describe('a node changes kind when a run says so', () => {
+  it('an empty suite that ran as a plain test becomes a test; a test that got subtests becomes a suite', () => {
+    const store = new ResultStore();
+    store.fileDiscovered(FILE, FILE, 'calc_test.go');
+    const top = makeNodeId(FILE, [], 'TestW');
+    store.nodeDiscovered(FILE, top, null, 'suite', 'TestW', 'TestW');
+    store.nodeDiscovered(FILE, makeNodeId(FILE, ['TestW'], 'dyn'), top, 'suite', 'dyn', 'TestW dyn');
+    store.nodeDiscovered(FILE, makeNodeId(FILE, ['TestW'], 'lit'), top, 'test', 'lit', 'TestW lit');
+    store.markFileRunning(FILE);
+    new Adapter('/tmp').applyFileResult(store, FILE, {
+      testFilePath: FILE, status: 'passed', consoleOutput: [],
+      testCases: [
+        { ancestorTitles: ['TestW'], title: 'dyn', fullName: 'TestW dyn', status: 'skipped', failureMessages: [] },
+        { ancestorTitles: ['TestW', 'lit'], title: 'case', fullName: 'TestW lit case', status: 'passed', failureMessages: [] },
+        { ancestorTitles: ['TestW'], title: 'lit', fullName: 'TestW lit', status: 'passed', failureMessages: [], isSuite: true },
+        { ancestorTitles: [], title: 'TestW', fullName: 'TestW', status: 'passed', failureMessages: [], isSuite: true },
+      ],
+    });
+    store.cleanupStaleNodes(FILE, true);
+    expect([store.getNode(makeNodeId(FILE, ['TestW'], 'dyn'))?.type, store.getNode(makeNodeId(FILE, ['TestW'], 'dyn'))?.status]).toEqual(['test', 'skipped']);
+    expect(store.getNode(makeNodeId(FILE, ['TestW'], 'lit'))?.type).toBe('suite');
+    expect(store.getSummary().total).toBe(2);
+  });
+});
