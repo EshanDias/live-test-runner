@@ -96,7 +96,7 @@ function skippedFolder(fp: string, root: string | undefined): boolean {
 /** The package's other test files, scanned (testify methods may live there). */
 function siblingInfos(file: string): GoTestFileInfo[] {
   const dir = path.dirname(file);
-  let names: string[] = [];
+  let names: string[];
   try { names = fs.readdirSync(dir); } catch { return []; }
   const out: GoTestFileInfo[] = [];
   for (const n of names) {
