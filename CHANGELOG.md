@@ -17,6 +17,7 @@ Repo changelog: one line per change. What users see is in [the extension's chang
 
 ### Tooling
 - Go e2e scenarios and fixtures, `repo-go` in the real-repo matrix, `perf-project.js --framework go`, `actions/setup-go` in CI.
+- Dependency updates: eslint, typescript-eslint, globals, rimraf, @babel/parser, `pnpm/setup`.
 
 ## [3.6.0] - 2026-12-12
 
