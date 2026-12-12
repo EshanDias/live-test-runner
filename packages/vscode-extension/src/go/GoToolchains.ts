@@ -185,7 +185,8 @@ export class GoToolchains {
       const p = isDir(settings.goPath) ? path.join(settings.goPath, 'bin', process.platform === 'win32' ? 'go.exe' : 'go') : settings.goPath;
       attempts.push({ go: p, source: settings.goPathSource ?? 'settings' });
     }
-    const auto = findGo({});
+    // An explicit setting is the user's choice: never silently replaced by another Go.
+    const auto = settings.goPath ? undefined : findGo({});
     if (auto) { attempts.push({ go: auto, source: process.env.PATH?.split(path.delimiter).some((d) => path.dirname(auto) === d) ? 'PATH' : 'its install folder' }); }
     let lastErr: (Error & { info?: GoInfo }) | undefined;
     for (const a of attempts) {

@@ -115,6 +115,14 @@ export class GoRunner extends CommandRunner {
 
   protected override get processLabel(): string { return 'go'; }
 
+  /** The run was stopped by us (Stop, the hang limit): unfinished packages are missing, not failed. */
+  private _stopped = false;
+
+  override killProcesses(): void {
+    this._stopped = true;
+    super.killProcesses();
+  }
+
   /** No NODE_ENV / CI: a run must behave like the user's own `go test`. */
   protected override get jsEnv(): boolean { return false; }
 
@@ -303,7 +311,9 @@ export class GoRunner extends CommandRunner {
         return emptyRunResult(true, []);
     }
     const results: FileRunResult[] = [];
+    this._stopped = false;
     for (const inv of invs) {
+      if (this._stopped) { break; }
       const r = await this.execute(inv, this.baseArgs(inv), {}, timeoutMs);
       results.push(...r.results);
     }
@@ -380,9 +390,12 @@ export class GoRunner extends CommandRunner {
       },
     };
     const r = await this.executor.run(command);
-    // Packages that never reported (stopped, or the binary died without a package event): what arrived counts.
+    // Packages that never reported: when we stopped the run (Stop, the hang limit) they are
+    // missing (the caller retries them or says why); when go test died by itself, what arrived counts.
     for (const pkg of stream.finish()) {
-      if (pkg.tests.size > 0) { pkg.status = 'failed'; onPackage({ ...pkg, crash: pkg.crash ?? 'the run stopped before this package finished' }); }
+      if (this._stopped || pkg.tests.size === 0) { continue; }
+      pkg.status = 'failed';
+      onPackage({ ...pkg, crash: pkg.crash ?? 'go test ended before this package finished' });
     }
     const output = [...stream.stray, r.stderr].join('\n').trim();
     if (received.size === 0 && output) { log.debug(`go test gave no results: ${tail(output, 10)}`); }
@@ -433,7 +446,9 @@ export class GoRunner extends CommandRunner {
     const profiles: string[] = [];
     const traces: { dir: string; keys: Map<string, string> }[] = [];
 
+    this._stopped = false;
     for (const [n, inv] of invs.entries()) {
+      if (this._stopped) { break; }
       const extra: string[] = [];
       const extraEnv: Record<string, string> = {};
       if (options.parallel && options.parallel > 0) { extra.push(`-p=${options.parallel}`); }
@@ -459,7 +474,7 @@ export class GoRunner extends CommandRunner {
     }
 
     let untestedProfile: string | undefined;
-    if (options.coverageDir && options.countUntested) {
+    if (options.coverageDir && options.countUntested && !this._stopped) {
       untestedProfile = await this.measureUntested(options.coverageDir, setup);
     }
     if (options.coverageDir) {

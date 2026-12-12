@@ -192,7 +192,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.languages.registerCodeLensProvider(
       // Any file can carry lenses — they only appear where discovery mapped tests.
-      { scheme: 'file', pattern: '**/*.{js,ts,jsx,tsx,mjs,cjs,mts,cts,py}' },
+      { scheme: 'file', pattern: '**/*.{js,ts,jsx,tsx,mjs,cjs,mts,cts,py,go}' },
       codeLensProvider,
     ),
   );
