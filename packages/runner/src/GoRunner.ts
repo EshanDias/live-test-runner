@@ -634,7 +634,7 @@ function readableLine(line: string): string | undefined {
   if (!line.startsWith('{')) { return line; }
   try {
     const ev = JSON.parse(line) as { Action?: string; Output?: string };
-    if ((ev.Action === 'output' || ev.Action === 'build-output') && ev.Output) { return ev.Output.replace(/\n$/, ''); }
+    if ((ev.Action === 'output' || ev.Action === 'build-output') && ev.Output && !/^\[LTR:\w+\]/.test(ev.Output) && !/\.ltr(Wrap|Start|End|Emit)(\.func\d+)?\(|zz_ltr_trace_hook_test\.go:\d+/.test(ev.Output)) { return ev.Output.replace(/\n$/, ''); }
   } catch { return line; }
   return undefined;
 }

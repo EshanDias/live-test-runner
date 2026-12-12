@@ -20,6 +20,11 @@
  *    the `_test.go` file that declares its top-level function.
  */
 import { ConsoleEntry, FileRunResult, TestCaseRunResult } from '../../types';
+import { createLogger, LogLevel } from '../../utils/logger';
+
+const hookLog = createLogger('Go');
+/** Our trace hook's own log lines (`[LTR:debug] …`): Go merges the test binary's stderr into the stream. */
+const LTR_LINE_RE = /^\[LTR:(trace|debug|info|warn|error)\] ?(.*)$/;
 
 export interface GoEvent {
   Time?: string;
@@ -106,6 +111,10 @@ export class GoTestStream {
         this._build.set(key, list);
       }
       return;
+    }
+    if (ev.Action === 'output' && ev.Output) {
+      const m = LTR_LINE_RE.exec(ev.Output.replace(/\n$/, ''));
+      if (m) { hookLog[m[1] as LogLevel](`${ev.Package ?? ''}: ${m[2]}`); return; }
     }
     const importPath = ev.Package;
     if (!importPath) { return; }

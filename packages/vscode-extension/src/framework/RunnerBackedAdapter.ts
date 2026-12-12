@@ -13,6 +13,16 @@ import { nameToPattern } from '../utils/testNames';
 import { logger, ScopedLogger } from '../utils/logger';
 import { PLAIN_RUN_HANG_FACTOR } from '../constants';
 
+/**
+ * Whether a result belongs to the names a scoped run asked for: one of them,
+ * or under one of them (a Go test asked for by name runs its subtests too).
+ */
+function requested(names: Set<string>, fullName: string): boolean {
+  if (names.has(fullName)) { return true; }
+  for (const n of names) { if (fullName.startsWith(`${n} `)) { return true; } }
+  return false;
+}
+
 // eslint-disable-next-line no-control-regex
 const ANSI_RE = /\x1B\[[0-9;]*m/g;
 function stripAnsi(s: string): string {
@@ -284,7 +294,7 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
           }
         }
 
-        if (opts?.fullNames && !opts.fullNames.has(tc.fullName ?? tc.title)) {
+        if (opts?.fullNames && !requested(opts.fullNames, tc.fullName ?? tc.title)) {
           parentId = null;
           break;
         }
@@ -389,7 +399,7 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
       const node = store.getNode(id);
       if (!node || node.type !== 'suite') { continue; } // its subtests were not part of this result
       if (opts?.nodeId && !(id === opts.nodeId || id.startsWith(opts.nodeId + '::') || opts.nodeId.startsWith(id + '::'))) { continue; }
-      if (opts?.fullNames && !opts.fullNames.has(tc.fullName)) { continue; }
+      if (opts?.fullNames && !requested(opts.fullNames, tc.fullName)) { continue; }
       const status: TestStatus = tc.status === 'passed' ? 'passed' : tc.status === 'failed' ? 'failed' : 'skipped';
       store.nodeResult(id, status, tc.duration, (tc.failureMessages ?? []).map(stripAnsi));
       store.bubbleUpStatus(id);

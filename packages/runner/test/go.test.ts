@@ -399,8 +399,9 @@ describe('the per-test coverage hook', () => {
       { dir: path.join(proj, 'calc'), packageName: 'calc', testMainFile: path.join(proj, 'calc/main_test.go') },
     ]);
     const replace = JSON.parse(fs.readFileSync(overlay, 'utf8')).Replace as Record<string, string>;
-    expect(Object.keys(replace).sort()).toEqual([path.join(proj, 'calc', GO_HOOK_FILE), path.join(proj, 'calc/main_test.go')].sort());
-    expect(fs.readFileSync(replace[path.join(proj, 'calc/main_test.go')], 'utf8')).toMatch(/func ltrUserTestMain\(/);
+    const realProj = fs.realpathSync.native(proj);
+    expect(Object.keys(replace).sort()).toEqual([path.join(realProj, 'calc', GO_HOOK_FILE), path.join(realProj, 'calc/main_test.go')].sort());
+    expect(fs.readFileSync(replace[path.join(realProj, 'calc/main_test.go')], 'utf8')).toMatch(/func ltrUserTestMain\(/);
     expect(fs.existsSync(path.join(proj, 'calc', GO_HOOK_FILE))).toBe(false); // never in the project
     const traceDir = path.join(session, 'trace');
     fs.mkdirSync(path.join(traceDir, 'p0'), { recursive: true });

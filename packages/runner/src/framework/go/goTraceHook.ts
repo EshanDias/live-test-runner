@@ -243,17 +243,19 @@ export interface GoHookPackage {
 export function writeGoOverlay(dir: string, packages: GoHookPackage[]): { overlay: string; keys: Map<string, string> } {
   fs.mkdirSync(dir, { recursive: true });
   const replace: Record<string, string> = {};
+  // Go matches overlay paths against the files it reads: real paths (macOS /private/var, resolved symlinks).
+  const real = (p: string) => { try { return fs.realpathSync.native(p); } catch { return p; } };
   const keys = new Map<string, string>();
   packages.forEach((p, i) => {
     const key = `p${i}`;
     keys.set(key, p.dir);
     const hook = path.join(dir, `${key}_${GO_HOOK_FILE}`);
     fs.writeFileSync(hook, goTraceHookSource(p.packageName, key, !!p.testMainFile), 'utf8');
-    replace[path.join(p.dir, GO_HOOK_FILE)] = hook;
+    replace[path.join(real(p.dir), GO_HOOK_FILE)] = hook;
     if (p.testMainFile) {
       const copy = path.join(dir, `${key}_${path.basename(p.testMainFile)}`);
       fs.writeFileSync(copy, renameUserTestMain(fs.readFileSync(p.testMainFile, 'utf8')), 'utf8');
-      replace[p.testMainFile] = copy;
+      replace[real(p.testMainFile)] = copy;
     }
   });
   const overlay = path.join(dir, 'overlay.json');
