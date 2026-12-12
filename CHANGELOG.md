@@ -2,7 +2,7 @@
 
 Repo changelog: one line per change. What users see is in [the extension's changelog](packages/vscode-extension/CHANGELOG.md); the how and why in [docs/development/design](docs/development/design/).
 
-## [3.6.0] - Unreleased
+## [3.6.0] - 2026-12-12
 
 ### Added
 - Ignore a file, suite or test until Stop (`ResultStore.setIgnored`, `SessionManager.setIgnored`); left out by name: Jest / Vitest / Angular negative patterns (`packages/runner/src/ignoredTests.ts`), pytest by exact node id (`$LTR_PYTEST_DESELECT`).

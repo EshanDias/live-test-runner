@@ -55,4 +55,5 @@ flowchart LR
 
 - Unit: `test/ignoredTests.test.ts` (store, Explorer filter), `packages/runner/test/ignoredTests.test.ts` (patterns), `test_ignored_tests_are_deselected_by_exact_name` (plugin).
 - e2e: `ignore-tests` (Jest), `ignore-tests-vitest`, `ignore-tests-pytest`, `ignore-tests-angular` (one shared scenario, `e2e/lib/ignoreTests.js`); `diag-screenshots-ignore` drives multi-select and "Run only these" in the real webview.
-- Gaps: related runs with an ignored file (I10, e2e), AI tool fields (I11).
+- Unit: `test/aiTools.test.ts` (AI tool fields, "run everything").
+- Gap: related runs with an ignored file (I10, e2e).

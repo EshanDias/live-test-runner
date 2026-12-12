@@ -16,7 +16,7 @@ What the feature must do, and how we check it does. For the plain-language descr
 | I8 | "Run only these" ignores everything but the picked rows (replacing earlier ignores) and runs them, with or without a session | `ignoredTests.test.ts`, `ignore-tests`, `diag-screenshots-ignore` |
 | I9 | Pick several rows with Cmd/Ctrl-click and Shift-click; the selection bar ignores, un-ignores or runs only them | `diag-screenshots-ignore` |
 | I10 | A related run the framework picks (no name filter possible) shows no result for an ignored file and puts its ignored tests back to ignored | `ignoredTests.test.ts` (`applyIgnored`) ⚠️ no e2e |
-| I11 | Report ignored tests to AI assistants (`LTR_get_status` counts, `ignored: true` in `LTR_list_tests`); an assistant's "run everything" leaves ignored files out | ⚠️ no test yet |
+| I11 | Report ignored tests to AI assistants (`LTR_get_status` counts, `ignored: true` in `LTR_list_tests`); an assistant's "run everything" leaves ignored files out | `aiTools.test.ts` |
 | I12 | While anything is ignored: **Un-ignore all** (⊘) in the list toolbar, an **Ignored** status filter and "· N ignored" in the status bar; no banner above the list | `diag-screenshots-ignore` |
 | I13 | Un-ignoring a test or suite inside an ignored file or suite runs it and keeps the rest ignored; un-ignoring a file or suite un-ignores everything in it | `ignoredTests.test.ts`, `ignore-tests`, `ignore-tests-vitest`, `ignore-tests-pytest`, `ignore-tests-angular` |
 

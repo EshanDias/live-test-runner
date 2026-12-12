@@ -1,9 +1,9 @@
 # Changelog
 
-## [3.6.0] - Unreleased
+## [3.6.0] - 2026-12-12
 
 - **Ignore tests until Stop**: click ⊘ on a test, suite or file to keep it out of Start and on-save reruns. ▶ Run still runs it.
-- Cmd/Ctrl-click or Shift-click several tests, then **Ignore** them or **▶ Run only these**.
+- Cmd/Ctrl-click or Shift-click several tests, then **Ignore** them or **▶ Run only these**. **Un-ignore all** sits next to *Show failures only*.
 
 ## [3.5.1] - 2026-11-30
 
