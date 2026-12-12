@@ -2,7 +2,7 @@
 
 Repo changelog: one line per change. What users see is in [the extension's changelog](packages/vscode-extension/CHANGELOG.md); the how and why in [docs/development/design](docs/development/design/).
 
-## [3.7.0] - Unreleased
+## [3.7.0] - 2026-12-12
 
 ### Added
 - Go: `GoRunner` / `GoAdapter` (`go test -json`, results per package placed in files by `scanGoTestFile`), `GoBatchRunner`, `goServices.ts`, `goDiscovery.ts`.
@@ -15,7 +15,8 @@ Repo changelog: one line per change. What users see is in [the extension's chang
 - `ExecutorCommand.onStdoutLine` streams stdout lines; AI tools keep workspace paths out of failure messages and output.
 
 ### Tooling
-- Go e2e scenarios and fixtures, `repo-go` in the real-repo matrix, `actions/setup-go` in CI.
+- Go e2e scenarios and fixtures, `repo-go` in the real-repo matrix, `perf-project.js --framework go`, `actions/setup-go` in CI.
+- Dependency updates (Dependabot): eslint, typescript-eslint, globals, rimraf, @babel/parser, `pnpm/setup`.
 
 ## [3.6.0] - 2026-12-12
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.7.0] - Unreleased
+## [3.7.0] - 2026-12-12
 
 - **Go support**: Live Test Runner now runs Go tests with `go test`. Subtests, per-test output, ▶ Run and ▷ Debug (with the Go extension) all work.
 - Go coverage matches your own coverage command (it follows your Makefile or CI flags). Saving a file reruns only the tests that ran it.
