@@ -56,6 +56,7 @@ You open a project with 58 test files. Before you click anything, the sidebar li
 - **Update snapshot** always asks first, in a dialog that names the file that will change (the `.snap` file, or the test file itself for an inline snapshot). Then your framework rewrites only that test's snapshot, as `jest -u` / `vitest -u` would for that one test; your other tests' snapshots stay. Like `-u`, it also removes snapshots in that file that no test uses any more; the dialog says so. With unsaved changes in that file it asks you to save first. Review the change before you commit it. pytest snapshot plugins are not supported.
 - **Show diff** needs the framework to print both values (Jest and Vitest do for comparisons such as `toBe` and `toEqual`); pytest messages show without a diff.
 - Skipped and `todo` tests show as skipped, not as "not run"; a `todo` test has its own icon, so tests still to write stand out. Both count as skipped in the totals.
+- **Ignore** (⊘ on a row, or several rows picked with Cmd/Ctrl-click) leaves a file, suite or test out of the session's runs until Stop. See [Ignoring tests](ignoring-tests.md).
 
 ## Related
 

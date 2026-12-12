@@ -6,7 +6,7 @@
  * (test results + execution trace + coverage in one instrumented pass).
  * SessionManager only sees this interface.
  */
-import { FileRunResult } from '@live-test-runner/runner';
+import { FileRunResult, IgnoredName } from '@live-test-runner/runner';
 import { ResultStore } from '../store/ResultStore';
 import { ExecutionTraceStore } from '../store/ExecutionTraceStore';
 
@@ -31,6 +31,12 @@ export interface BatchRunOptions {
   hangTimeoutMs?: number;
   /** Sink for raw test-runner output (the "Test Output" channel). */
   log?: (msg: string) => void;
+  /**
+   * Suites and tests the user ignored in this batch's files: left out by
+   * name (Jest / Vitest: a negative name pattern; pytest: deselected). The
+   * session gives a file with ignored tests a batch of its own.
+   */
+  ignored?: IgnoredName[];
 }
 
 /** A run of the tests that depend on changed source files — the framework finds them (e.g. `vitest related`). */

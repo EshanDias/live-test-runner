@@ -43,7 +43,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'LTR_get_status',
     title: 'Test status',
-    description: 'Live Test Runner status for this workspace: projects and frameworks, whether the live session is on, whether tests are running (progress), files changed and waiting for a rerun, and the pass / fail / skip counts. Call it first, and after editing code to see whether results are up to date (the `stale` and `running` flags), instead of running the test command yourself.',
+    description: 'Live Test Runner status for this workspace: projects and frameworks, whether the live session is on, whether tests are running (progress), files changed and waiting for a rerun, the pass / fail / skip counts, and what the user ignored until Stop. Call it first, and after editing code to see whether results are up to date (the `stale` and `running` flags), instead of running the test command yourself.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -55,7 +55,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'LTR_list_tests',
     title: 'List tests',
-    description: 'The test tree (files → suites → tests) with status, duration and line, filtered by file, status or name. Ids in the answer work with every other LTR_ tool.',
+    description: 'The test tree (files → suites → tests) with status, duration and line (`ignored: true`: the user left it out until Stop), filtered by file, status or name. Ids in the answer work with every other LTR_ tool.',
     inputSchema: {
       type: 'object',
       properties: {

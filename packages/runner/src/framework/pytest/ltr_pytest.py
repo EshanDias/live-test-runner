@@ -12,6 +12,10 @@ What it does (every output goes to files in the extension's session folder):
   ``config``, ``session-end``. The extension reads them live.
 * ``--ltr-result=<file>``: the whole run's result (a RunResult) at the end.
 * ``$LTR_PYTEST_LIST``: with ``--collect-only``, the collected test files.
+* ``$LTR_PYTEST_DESELECT``: tests the user ignored for the session, as JSON
+  ``[[test file, "Class::test[param]"], ...]``: deselected by exact name (a
+  class or a parametrized function takes everything under it). pytest's own
+  ``--deselect`` matches by prefix and would also drop ``test_ab`` for ``test_a``.
 * ``$LTR_PYTEST_COVERAGE=<dir>``: measures coverage with the project's own
   coverage.py and its own settings, and writes it istanbul-shaped to
   ``<dir>/coverage-final.json`` (data files stay in ``<dir>``). Each test is
@@ -43,6 +47,7 @@ import pytest
 EVENTS_ENV = "LTR_PYTEST_EVENTS"
 LIST_ENV = "LTR_PYTEST_LIST"
 COVERAGE_ENV = "LTR_PYTEST_COVERAGE"
+DESELECT_ENV = "LTR_PYTEST_DESELECT"
 
 _PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -710,6 +715,47 @@ def _only_distinct_files_given(config):
         except Exception:
             _file_args_only = False
     return _file_args_only
+
+
+def _ignored_tests():
+    """``$LTR_PYTEST_DESELECT`` as {canonical file path: [name, ...]} (empty when unset or unreadable)."""
+    raw = os.environ.get(DESELECT_ENV)
+    if not raw:
+        return {}
+    try:
+        pairs = json.loads(raw)
+    except ValueError:
+        _log("warn", "could not read the ignored tests (%s)" % DESELECT_ENV)
+        return {}
+    by_file = {}
+    for pair in pairs:
+        if isinstance(pair, list) and len(pair) == 2 and pair[1]:
+            by_file.setdefault(_same_file(str(pair[0])), []).append(str(pair[1]))
+    return by_file
+
+
+def _is_ignored(name, ignored):
+    """``name`` (a node id without its file) is one of ``ignored`` or under one (a class, a function's cases)."""
+    for own in ignored:
+        if name == own or name.startswith(own + "::") or name.startswith(own + "["):
+            return True
+    return False
+
+
+def pytest_collection_modifyitems(session, config, items):
+    by_file = _ignored_tests()
+    if not by_file:
+        return
+    keep, drop = [], []
+    for item in items:
+        parts = item.nodeid.split("::", 1)
+        path = getattr(item, "path", None) or getattr(item, "fspath", None)
+        ignored = by_file.get(_same_file(str(path))) if path is not None and len(parts) == 2 else None
+        (drop if ignored and _is_ignored(parts[1], ignored) else keep).append(item)
+    if drop:
+        config.hook.pytest_deselected(items=drop)
+        items[:] = keep
+        _log("debug", "%d ignored test(s) deselected" % len(drop))
 
 
 def pytest_sessionstart(session):

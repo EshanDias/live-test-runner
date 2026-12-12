@@ -169,6 +169,10 @@ export class ResultStore {
   private nodes = new NodePool();
   // key: absolute filePath → Map<1-based lineNumber, LineEntry>
   private _lineMap: Map<string, Map<number, LineEntry>> = new Map();
+  /** Files and nodes the user ignored until Stop (their ids). Nothing else is stored anywhere. */
+  private readonly _ignored = new Set<string>();
+  /** Files and nodes shown 'skipped' because they are ignored (un-ignoring puts them back to 'pending'). */
+  private readonly _skippedByIgnore = new Set<string>();
 
   // Running summary counter — updated incrementally, read in O(1)
   private _summary = {
@@ -184,6 +188,8 @@ export class ResultStore {
   clear(): void {
     this.files.clear();
     this.nodes.clear();
+    this._ignored.clear();
+    this._skippedByIgnore.clear();
     // Stale line maps kept gutter icons / CodeLens alive after a clear.
     this._lineMap.clear();
     this._summary = { total: 0, passed: 0, failed: 0, running: 0, totalDuration: 0 };
@@ -233,6 +239,8 @@ export class ResultStore {
   clearAll(): void {
     this.files.clear();
     this.nodes.clear();
+    this._ignored.clear();
+    this._skippedByIgnore.clear();
     this._lineMap.clear();
     this._summary = { total: 0, passed: 0, failed: 0, running: 0, totalDuration: 0 };
   }
@@ -260,12 +268,13 @@ export class ResultStore {
       });
     }
 
+    // An ignored suite or test inside is left out of the run: it keeps showing as ignored.
     for (const childId of node.children) {
-      this.markNodeRunning(childId);
+      if (!this._ignored.has(childId)) { this.markNodeRunning(childId); }
     }
   }
 
-  /** Mark all tests in a file as 'running'. */
+  /** Mark all tests in a file as 'running' (but the suites and tests ignored in it). */
   markFileRunning(filePath: string): void {
     const file = this.files.get(filePath);
     if (!file) {
@@ -273,7 +282,7 @@ export class ResultStore {
     }
     file.status = 'running';
     for (const rootId of file.rootNodeIds) {
-      this.markNodeRunning(rootId);
+      if (!this._ignored.has(rootId)) { this.markNodeRunning(rootId); }
     }
   }
 
@@ -378,12 +387,13 @@ export class ResultStore {
       fileId,
       parentId,
       children: [],
-      status: isDynamicTemplate ? 'template' : 'pending',
+      status: isDynamicTemplate ? 'template' : this._ignoredOnArrival(nodeId, fileId, parentId) ? 'skipped' : 'pending',
       line,
       isDynamicTemplate,
       output: { lines: [], capturedAt: null },
       failureMessages: [],
     });
+    if (!isDynamicTemplate && this._ignoredOnArrival(nodeId, fileId, parentId)) { this._skippedByIgnore.add(nodeId); }
 
     if (line != null) {
       this.setLineEntry(fileId, line, { nodeId, fileId });
@@ -488,6 +498,186 @@ export class ResultStore {
       node.status = 'skipped';
     }
     file.status = 'skipped';
+  }
+
+  // ── Ignored for the session ───────────────────────────────────────────────
+
+  /**
+   * Ignores (or un-ignores) files, suites and tests until Stop. An ignored
+   * test shows as skipped; un-ignored, it shows as not run until it runs.
+   * @returns the files touched.
+   */
+  setIgnored(ids: string[], on: boolean): string[] {
+    const touched = new Set<string>();
+    for (const id of ids) {
+      const fileId = this.files.has(id) ? id : this.nodes.get(id)?.fileId;
+      if (!fileId) { continue; }
+      if (on) { this._ignored.add(id); } else { this._unignore(id, fileId); }
+      touched.add(fileId);
+    }
+    for (const fileId of touched) { this.applyIgnored(fileId); }
+    return [...touched];
+  }
+
+  /**
+   * Un-ignores a file, suite or test, and everything in it. Ignored through
+   * its file or a suite around it, that ignore is split: the file / suite is
+   * un-ignored and its other children stay ignored one by one.
+   */
+  private _unignore(id: string, fileId: string): void {
+    const node = this.nodes.get(id);
+    if (!node) {
+      this._ignored.delete(fileId);
+      for (const n of this.nodes.ofFile(fileId)) { this._ignored.delete(n.id); }
+      return;
+    }
+    // The path from the file down to the node: [file, root suite, …, node].
+    const path: string[] = [];
+    for (let n: TestNode | undefined = node; n; n = n.parentId ? this.nodes.get(n.parentId) : undefined) { path.unshift(n.id); }
+    path.unshift(fileId);
+    const childrenOf = (pid: string) => pid === fileId ? this.files.get(fileId)?.rootNodeIds ?? [] : this.nodes.get(pid)?.children ?? [];
+    const top = path.slice(0, -1).findIndex((pid) => this._ignored.has(pid));
+    if (top >= 0) {
+      for (let i = top; i < path.length - 1; i++) {
+        this._ignored.delete(path[i]);
+        for (const c of childrenOf(path[i])) { if (c !== path[i + 1]) { this._ignored.add(c); } }
+      }
+    }
+    this._ignored.delete(id);
+    for (const n of this.nodes.ofFile(fileId)) {
+      for (let p = n.parentId; p; p = this.nodes.get(p)?.parentId ?? null) {
+        if (p === id) { this._ignored.delete(n.id); break; }
+      }
+    }
+  }
+
+  /**
+   * Ignores everything but `keep` (files, suites, tests): "run only these".
+   * Earlier ignores are replaced.
+   * @returns the files touched (every file).
+   */
+  ignoreAllExcept(keep: string[]): string[] {
+    const keepIds = new Set(keep.filter((id) => this.files.has(id) || this.nodes.has(id)));
+    if (keepIds.size === 0) { return []; }
+    const touched = new Set<string>([...this._ignored].map((id) => this.files.has(id) ? id : this.nodes.get(id)?.fileId).filter((f): f is string => !!f));
+    this._ignored.clear();
+    /** Files holding a kept node, and every ancestor of one (their other children are ignored). */
+    const onPath = new Set<string>();
+    for (const id of keepIds) {
+      const node = this.nodes.get(id);
+      if (!node) { continue; }
+      onPath.add(node.fileId);
+      for (let p = node.parentId ? this.nodes.get(node.parentId) : undefined; p; p = p.parentId ? this.nodes.get(p.parentId) : undefined) { onPath.add(p.id); }
+    }
+    const ignoreOutside = (ids: string[]) => {
+      for (const id of ids) {
+        if (keepIds.has(id)) { continue; }
+        if (onPath.has(id)) { ignoreOutside(this.nodes.get(id)?.children ?? []); continue; }
+        this._ignored.add(id);
+      }
+    };
+    for (const file of this.files.values()) {
+      touched.add(file.fileId);
+      if (keepIds.has(file.fileId)) { continue; }
+      if (onPath.has(file.fileId)) { ignoreOutside(file.rootNodeIds); continue; }
+      this._ignored.add(file.fileId);
+    }
+    for (const fileId of touched) { this.applyIgnored(fileId); }
+    return [...touched];
+  }
+
+  /** Un-ignores everything. @returns the files touched. */
+  clearIgnored(): string[] {
+    return this._ignored.size === 0 ? [] : this.setIgnored([...this._ignored], false);
+  }
+
+  /** The file, suite or test is ignored, itself or through its file or a suite around it. */
+  isIgnored(id: string): boolean {
+    if (this._ignored.size === 0) { return false; }
+    if (this._ignored.has(id)) { return true; }
+    let fileId: string | undefined;
+    for (let n = this.nodes.get(id); n; n = n.parentId ? this.nodes.get(n.parentId) : undefined) {
+      if (this._ignored.has(n.id)) { return true; }
+      fileId = n.fileId;
+    }
+    return !!fileId && this._ignored.has(fileId);
+  }
+
+  /** The whole file is ignored (left out of every run but an explicit one). */
+  isFileIgnored(fileId: string): boolean {
+    return this._ignored.has(fileId);
+  }
+
+  hasIgnored(): boolean {
+    return this._ignored.size > 0;
+  }
+
+  /**
+   * The suites and tests ignored by name in a file (the top-most ones; not
+   * the file itself): what a run of the file leaves out.
+   */
+  ignoredNodesIn(fileId: string): TestNode[] {
+    if (this._ignored.size === 0) { return []; }
+    return this.nodes.ofFile(fileId).filter((n) => {
+      if (!this._ignored.has(n.id)) { return false; }
+      for (let p = n.parentId ? this.nodes.get(n.parentId) : undefined; p; p = p.parentId ? this.nodes.get(p.parentId) : undefined) {
+        if (this._ignored.has(p.id)) { return false; }
+      }
+      return true;
+    });
+  }
+
+  /** How much is ignored: whole files, and tests (in ignored files or by name). */
+  ignoredCounts(): { files: number; tests: number } {
+    if (this._ignored.size === 0) { return { files: 0, tests: 0 }; }
+    let files = 0;
+    let tests = 0;
+    for (const file of this.files.values()) {
+      if (this._ignored.has(file.fileId)) { files++; }
+    }
+    for (const node of this.nodes.values()) {
+      if (node.type === 'test' && this.isIgnored(node.id)) { tests++; }
+    }
+    return { files, tests };
+  }
+
+  /**
+   * Shows a file's ignored tests as skipped (and un-ignored ones that were
+   * only skipped for it as not run). Running tests are left alone. Also
+   * after a run that could not leave them out (a framework's related run).
+   */
+  applyIgnored(fileId: string): void {
+    const file = this.files.get(fileId);
+    if (!file) { return; }
+    const changed: string[] = [];
+    for (const node of this.nodes.ofFile(fileId)) {
+      if (node.isDynamicTemplate || node.status === 'running' || node.type !== 'test') { continue; }
+      const ignored = this.isIgnored(node.id);
+      if (ignored && node.status !== 'skipped') {
+        this._setStatus(node, 'skipped');
+        node.failureMessages = [];
+        node.duration = undefined;
+        this._skippedByIgnore.add(node.id);
+        changed.push(node.id);
+      } else if (!ignored && this._skippedByIgnore.delete(node.id) && node.status === 'skipped') {
+        this._setStatus(node, 'pending');
+        changed.push(node.id);
+      }
+    }
+    for (const id of changed) { this._bubbleUpStatus(id); }
+    const fileIgnored = this._ignored.has(fileId);
+    if (file.rootNodeIds.length === 0) {
+      if (fileIgnored && file.status !== 'running' && file.status !== 'skipped') { file.status = 'skipped'; this._skippedByIgnore.add(fileId); }
+      else if (!fileIgnored && this._skippedByIgnore.delete(fileId) && file.status === 'skipped') { file.status = 'pending'; }
+    } else if (file.status !== 'running') {
+      this._recalculateFileStatus(fileId);
+    }
+  }
+
+  /** A node discovered now is ignored already (its file or a suite around it, or itself by id). */
+  private _ignoredOnArrival(nodeId: string, fileId: string, parentId: string | null): boolean {
+    if (this._ignored.size === 0) { return false; }
+    return this._ignored.has(nodeId) || this._ignored.has(fileId) || (!!parentId && this.isIgnored(parentId));
   }
 
   /**
@@ -608,6 +798,7 @@ export class ResultStore {
     node.status = status;
     node.duration = duration;
     node.failureMessages = failureMessages;
+    if (status !== 'skipped') { this._skippedByIgnore.delete(nodeId); }
     if (node.type === 'test') {
       this._adjustSummary(status, +1);
     }
@@ -974,6 +1165,9 @@ export class ResultStore {
       node.output = { lines: [], capturedAt: null };
       node.failureMessages = [];
     }
+    // Ignored tests stay ignored (until Stop): they show as such from the start.
+    this._skippedByIgnore.clear();
+    for (const fileId of this.files.keys()) { this.applyIgnored(fileId); }
   }
 
   /**
@@ -1006,6 +1200,7 @@ export class ResultStore {
       status: f.status,
       duration: f.duration,
       excluded: f.excluded,
+      ignored: this._ignored.has(f.fileId) || undefined,
       group: f.group,
       rootNodeIds: f.rootNodeIds,
       nodes: this._serialiseNodes(f.fileId),
@@ -1029,6 +1224,7 @@ export class ResultStore {
         line: node.line,
         isDynamicTemplate: node.isDynamicTemplate,
         todo: node.todo,
+        ignored: this.isIgnored(node.id) || undefined,
         failureMessages: node.failureMessages,
         // output omitted — fetched on demand via scope-logs
       });

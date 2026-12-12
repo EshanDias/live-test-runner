@@ -34,7 +34,7 @@ export { VitestRunner, toVitestNamePattern, toVitestPathArg } from './VitestRunn
 export { AngularRunner, ANGULAR_COVERAGE_DIR_ENV } from './AngularRunner';
 export { AngularAdapter } from './framework/adapters/AngularAdapter';
 export { readAngularWorkspace, angularProjectOf, AngularWorkspace, AngularProject } from './framework/angularWorkspace';
-export { PytestRunner, toPytestPathArg, PytestListing, PYTEST_EVENTS_ENV, PYTEST_LIST_ENV, PYTEST_COVERAGE_ENV, pytestExitReason } from './PytestRunner';
+export { PytestRunner, toPytestPathArg, PytestListing, PYTEST_EVENTS_ENV, PYTEST_LIST_ENV, PYTEST_COVERAGE_ENV, PYTEST_DESELECT_ENV, pytestExitReason } from './PytestRunner';
 export { PytestAdapter } from './framework/adapters/PytestAdapter';
 export {
   PythonInfo,
@@ -63,6 +63,7 @@ export {
   splitArgs,
   addoptsRunInParallel,
 } from './framework/pytest/pytestConfig';
+export { IgnoredName, jestIgnorePattern, vitestIgnorePattern, pytestIgnoreEnv } from './ignoredTests';
 export { nodeIdFor, nodeIdsFor, isTemplateName } from './framework/pytest/pytestNodeIds';
 export { LTR_PYTEST_SOURCE } from './framework/pytest/ltrPytestSource';
 

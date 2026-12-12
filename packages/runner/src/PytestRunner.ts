@@ -19,6 +19,8 @@ export const PYTEST_EVENTS_ENV = 'LTR_PYTEST_EVENTS';
 export const PYTEST_LIST_ENV = 'LTR_PYTEST_LIST';
 /** Folder for coverage data; set → the plugin measures coverage with coverage.py. */
 export const PYTEST_COVERAGE_ENV = 'LTR_PYTEST_COVERAGE';
+/** Tests the user ignored, as `[[file, "Class::test"], …]` JSON (the plugin deselects them). */
+export const PYTEST_DESELECT_ENV = 'LTR_PYTEST_DESELECT';
 
 /** What a pytest `--collect-only` run reported (plugin LIST file). */
 export interface PytestListing {
@@ -213,7 +215,11 @@ export class PytestRunner extends CommandRunner {
    */
   async liveCommand(
     files: string[],
-    options: { coverageDir?: string } = {},
+    options: {
+      coverageDir?: string;
+      /** The user's ignored tests, deselected by the plugin (pytestIgnoreEnv). */
+      ignoreEnv?: string;
+    } = {},
   ): Promise<{ command: ExecutorCommand; eventsFile: string; resultFile: string; coverageFile?: string }> {
     const root = this.requireProjectRoot();
     const stamp = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -222,6 +228,7 @@ export class PytestRunner extends CommandRunner {
     const args = [...await this.commandArgs({ kind: 'files', files }), ...this.requireAdapter().outputFileArg(resultFile)];
     const extraEnv: Record<string, string> = { ...this.pythonEnv(), [PYTEST_EVENTS_ENV]: eventsFile };
     if (options.coverageDir) { extraEnv[PYTEST_COVERAGE_ENV] = options.coverageDir; }
+    if (options.ignoreEnv) { extraEnv[PYTEST_DESELECT_ENV] = options.ignoreEnv; }
     return {
       command: { binary: this.resolveBinary(), args, cwd: root, extraEnv, label: this.processLabel, forwardStdout: true, jsEnv: false },
       eventsFile,

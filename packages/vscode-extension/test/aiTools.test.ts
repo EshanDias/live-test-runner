@@ -201,6 +201,20 @@ describe('understand the state', () => {
     const r = await parse(tools, 'LTR_list_tests', { status: 'failed' });
     expect(r.files[0].tests.map((t: { name: string }) => t.name)).toEqual(['Math adds']);
   });
+
+  it('ignored tests: counted in get_status, flagged in list_tests; "run everything" leaves ignored files out', async () => {
+    const tools = new AiTools(host());
+    store.setIgnored([id('Math', 'works')], true);
+    expect((await parse(tools, 'LTR_get_status')).projects[0].ignored).toMatchObject({ files: 0, tests: 1 });
+    const listed = (await parse(tools, 'LTR_list_tests')).files[0].tests;
+    expect(listed.find((t: { name: string }) => t.name === 'Math works')).toMatchObject({ ignored: true });
+    expect(listed.find((t: { name: string }) => t.name === 'Math adds').ignored).toBeUndefined();
+    store.setIgnored([TEST], true);
+    const r = await parse(tools, 'LTR_run_tests', {});
+    expect(r.isError).toBe(true);
+    expect(r.error).toMatch(/Nothing to run/);
+    expect(calls).toEqual([]);
+  });
 });
 
 describe('fix failures', () => {

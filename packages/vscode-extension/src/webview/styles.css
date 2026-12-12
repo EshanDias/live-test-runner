@@ -706,6 +706,7 @@ body {
 .row-collapse,
 .row-expand,
 .row-rerun,
+.row-ignore,
 .row-open,
 .row-copy,
 .row-timeline {
@@ -727,6 +728,8 @@ body {
 .test-row:hover .row-collapse,
 .test-row:hover .row-expand,
 .test-row:hover .row-rerun,
+.test-row:hover .row-ignore,
+.test-row:focus-within .row-ignore,
 .test-row:hover .row-open,
 .test-row:hover .row-copy,
 .test-row:hover .row-timeline,
@@ -743,6 +746,7 @@ body {
 .row-collapse:hover,
 .row-expand:hover,
 .row-rerun:hover,
+.row-ignore:hover,
 .row-open:hover,
 .row-copy:hover,
 .row-timeline:hover {
@@ -762,6 +766,41 @@ body {
 .status-todo { color: var(--vscode-descriptionForeground); }
 .status-pending { color: var(--vscode-descriptionForeground); opacity: 0.5; }
 .status-template { color: var(--vscode-descriptionForeground); opacity: 0.7; }
+.status-ignored { color: var(--vscode-descriptionForeground); }
+
+/* ── Ignored until Stop / several rows picked ─────────────────────────────── */
+.test-row.ignored .row-name { opacity: 0.55; text-decoration: line-through; text-decoration-color: var(--vscode-descriptionForeground); }
+.test-row.ignored .row-ignore { display: inline-flex; align-items: center; color: var(--vscode-foreground); }
+.test-row.multi-selected { background: var(--vscode-list-inactiveSelectionBackground, rgba(128,128,128,0.25)); outline: 1px solid var(--vscode-focusBorder, transparent); outline-offset: -1px; }
+.multi-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 8px 4px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  background: var(--vscode-editorWidget-background, rgba(128,128,128,0.1));
+  border: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.3));
+}
+.multi-bar.hidden,
+.toolbar-icon-btn.hidden { display: none; }
+.multi-bar-text { flex: 0 0 auto; color: var(--vscode-descriptionForeground); margin-right: auto; white-space: nowrap; }
+.multi-bar { flex-wrap: wrap; }
+.bar-btn { flex-shrink: 0; white-space: nowrap; }
+.bar-btn {
+  background: var(--vscode-button-secondaryBackground, rgba(128,128,128,0.2));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 1px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.bar-btn:hover { background: var(--vscode-button-secondaryHoverBackground, rgba(128,128,128,0.3)); }
+.bar-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+.bar-btn.ghost { background: none; }
 
 /* ── Dynamic Template Styling ────────────────────────────────────────────── */
 .test-row[data-dynamic-template="true"] .row-name {

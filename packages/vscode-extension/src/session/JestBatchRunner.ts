@@ -17,7 +17,7 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Executor, BinaryResolver, nodeRuntime, FileRunResult, TestCaseRunResult, tail, toJestPathArg, registerProjectRoot, toRunnerPath, fromRunnerPath, mergeFileResults, jestNodeEnv, jestEsmHint } from '@live-test-runner/runner';
+import { Executor, BinaryResolver, nodeRuntime, FileRunResult, TestCaseRunResult, tail, toJestPathArg, registerProjectRoot, toRunnerPath, fromRunnerPath, mergeFileResults, jestNodeEnv, jestEsmHint, jestIgnorePattern } from '@live-test-runner/runner';
 import { ExecutionTraceStore } from '../store/ExecutionTraceStore';
 import { CoverageStore } from '../coverage/CoverageStore';
 import { calculate as calcCoverage } from '../coverage/CoverageReport';
@@ -590,6 +590,8 @@ module.exports = _projects
             // and testResult.console is empty, so the Results panel showed no
             // logs for single-file reruns. Forcing it off keeps console buffered.
             '--verbose=false',
+            // The user's ignored suites / tests (a batch of one file): left out by name.
+            ...((p) => p ? ['--testNamePattern', p] : [])(jestIgnorePattern(options.ignored ?? [])),
           ],
           cwd: projectRoot,
           extraEnv: {

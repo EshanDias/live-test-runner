@@ -635,6 +635,12 @@ export function activate(context: vscode.ExtensionContext) {
       vscode.commands.executeCommand('liveTestRunner.results.focus');
     }),
     vscode.commands.registerCommand('liveTestRunner.rerunScope',         (args) => owner(args?.fileId)?.session.rerunScope(args)),
+    // Ignore tests until Stop (the panel's ⊘, multi-select bar, "Run only these"); ids are file / node ids of the selected project.
+    vscode.commands.registerCommand('liveTestRunner.ignoreTests',        (args?: { ids?: string[]; on?: boolean }) =>
+      args?.ids?.length ? sel()?.session.setIgnored(args.ids, args.on !== false) : undefined),
+    vscode.commands.registerCommand('liveTestRunner.runOnly',            (args?: { ids?: string[] }) =>
+      args?.ids?.length ? sel()?.session.runOnly(args.ids) : undefined),
+    vscode.commands.registerCommand('liveTestRunner.unignoreAll',        () => sel()?.session.clearIgnored()),
     vscode.commands.registerCommand('liveTestRunner.copyFailingTests',   async () => {
       const ctx = sel();
       const text = ctx ? failingTestNames(ctx.store, ctx.root) : '';

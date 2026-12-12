@@ -2,6 +2,16 @@
 
 Repo changelog: one line per change. What users see is in [the extension's changelog](packages/vscode-extension/CHANGELOG.md); the how and why in [docs/development/design](docs/development/design/).
 
+## [3.6.0] - 2026-12-12
+
+### Added
+- Ignore a file, suite or test until Stop (`ResultStore.setIgnored`, `SessionManager.setIgnored`); left out by name: Jest / Vitest / Angular negative patterns (`packages/runner/src/ignoredTests.ts`), pytest by exact node id (`$LTR_PYTEST_DESELECT`).
+- Explorer: ⊘ row button, multi-select with a selection bar, **Run only these**, **Un-ignore all** in the list toolbar; command **Un-ignore All Tests**.
+- AI tools report ignored tests (`LTR_get_status`, `LTR_list_tests`).
+
+### Tooling
+- e2e `ignore-tests` (Jest, Vitest, pytest, Angular) and `diag-screenshots-ignore`.
+
 ## [3.5.1] - 2026-11-30
 
 ### Fixed

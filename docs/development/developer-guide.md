@@ -722,6 +722,7 @@ Measured and not planned: tracing only some test files on large projects, and a 
 
 Shipped:
 
+- **3.6.0** — ignore a test, suite or file until Stop (left out of Start and on-save reruns; ▶ Run still runs it), multi-select in the panel, Run only these
 - **3.5.1** — a broken test file reruns when the source it imports is fixed; the test lists keep their place during a run; clearing the cache lists the tests again
 - **3.5.0** — AI assistants: Copilot, Cursor and terminal agents (Claude Code, Codex, Gemini CLI) read live results and run tests through `LTR_` tools (VS Code language-model tools and a local stdio MCP relay, no network port); failing tests in the Problems list; Fix with AI
 - **3.4.1** — large projects much faster for every framework, a `speed` setting with a budget that adapts to free CPU and memory, coverage equal to the project's own coverage command and correct after any test change
