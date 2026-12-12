@@ -2,7 +2,7 @@
 
 > Save a file. Tests run. Results appear inline. No terminal. No config.
 
-A VS Code extension for **Jest** (including Create React App), **Vitest** and **pytest**. Click Start once; after that every save reruns only the tests the change affects, and the results show in the editor: gutter icons, inline durations, coverage bars, and which tests ran each line.
+A VS Code extension for **Jest** (including Create React App), **Vitest**, **pytest** and **Go**. Click Start once; after that every save reruns only the tests the change affects, and the results show in the editor: gutter icons, inline durations, coverage bars, and which tests ran each line.
 
 ![Live Test Runner: click Start, tests stream in; save a file, only its tests rerun; hover a line for its covering tests](packages/vscode-extension/resources/gifs/demo.gif)
 
@@ -22,14 +22,15 @@ A VS Code extension for **Jest** (including Create React App), **Vitest** and **
 - **Coverage in the editor** — green / amber / red bars per line, the same numbers as your own coverage command; hover a line to see the tests that ran it.
 - **Fast on big projects** — runs use what your machine has free and give way to your other apps (`speed`: Full / Balanced / Light).
 - **Angular 21+** — runs through Angular's own `ng test` builder: apps and libraries, coverage, debugging.
-- **Monorepos, multi-root workspaces, mixed projects** — one project per package or Python service; Jest and Vitest, or JS and pytest, side by side in one folder.
+- **Go** — your own `go test`: subtests, per-test output, coverage as your Makefile or CI measures it, and saves rerun only the tests that ran the code.
+- **Monorepos, multi-root workspaces, mixed projects** — one project per package, Python service or Go module; Jest and Vitest, or JS and pytest or Go, side by side in one folder.
 - **Nothing written into your project** — no installs, no config changes, no cache or coverage files. (Update snapshot rewrites a snapshot only when you confirm it.)
 
 ---
 
 ## Privacy
 
-No telemetry. No accounts. Live Test Runner makes no network calls and calls no AI service (your AI assistant reads results only when it asks): it runs your own Jest, Vitest, Angular or pytest locally and keeps its cache on your machine (clear it any time with **Clear All Cached Data**). It is MIT-licensed and open source, so your security team can review it. Links, such as those in the built-in guide, open in your browser only when you click them.
+No telemetry. No accounts. Live Test Runner makes no network calls and calls no AI service (your AI assistant reads results only when it asks): it runs your own Jest, Vitest, Angular, pytest or Go locally and keeps its cache on your machine (clear it any time with **Clear All Cached Data**). It is MIT-licensed and open source, so your security team can review it. Links, such as those in the built-in guide, open in your browser only when you click them.
 
 Your own tests, and VS Code itself, may use the network; that is not the extension. What it keeps, and what it shares only when you click: [PRIVACY.md](PRIVACY.md).
 

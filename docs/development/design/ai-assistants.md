@@ -65,6 +65,6 @@ Everything is answered by one class, `AiTools`, over one catalog. The two ways i
 ## Testing
 
 - Unit: `aiTools.test.ts` (each tool over real stores: ids, explain, output placeholder, coverage, runs and diffs, allowRuns, cancel), `aiBridge.test.ts` (window choice, the relay in process, the shipped `out/mcp.js` started through the launcher with a different temp folder, setup-command quoting), `aiCatalog.test.ts` (package.json ↔ catalog, no Start / Stop tools), `noNetwork.test.ts` (relay bundle modules, setup page CSP).
-- e2e: `ai-bridge` (Jest), `ai-bridge-vitest`, `ai-bridge-pytest`: a scripted MCP client through the launcher reads the failure, fixes the source on disk, verifies and reruns; `vscode.lm.invokeTool` answers the same; Problems list and Fix with AI.
+- e2e: `ai-bridge` (Jest), `ai-bridge-vitest`, `ai-bridge-pytest`, `ai-bridge-go`: a scripted MCP client through the launcher reads the failure, fixes the source on disk, verifies and reruns; `vscode.lm.invokeTool` answers the same; Problems list and Fix with AI.
 - By hand each release: Copilot agent mode, Cursor's MCP list, Claude Code with the copied command.
 - Gaps: `allowRuns: ask`, the bridge turned off, Cursor's registration (A8, A13, A16).

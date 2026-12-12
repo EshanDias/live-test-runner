@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Who it is for** | Anyone reading why a test failed or what it printed |
-| **Frameworks** | Jest (including Create React App), Vitest, Angular (Vitest through `ng test`), pytest |
+| **Frameworks** | Jest (including Create React App), Vitest, Angular (Vitest through `ng test`), pytest, Go |
 | **Requirements** | [Results panel: requirements](../requirements/results-panel.md) |
 | **How it is built** | [Results panel: design](../development/design/results-panel.md) |
 
@@ -35,7 +35,7 @@ Frameworks report console output differently, and the panel only shows what the 
 
 | Framework | Output of a single test |
 |---|---|
-| Vitest, Angular, pytest | Shown right away: the framework says which test printed each line |
+| Vitest, Angular, pytest, Go | Shown right away: the framework says which test printed each line |
 | Jest | Jest only reports output per file. A single test shows its own output after you rerun that test on its own (`▶ Run`). Until then it shows a placeholder |
 
 Output from the file is never copied into a test, because it would show lines the test didn't print.
@@ -47,6 +47,7 @@ Output from the file is never copied into a test, because it would show lines th
 ## Good to know
 
 - pytest shows each test's `print` output, its stderr and its log records. With `-s` in your `addopts`, output goes to the **Live Test Runner: Test Output** channel instead.
+- Go shows each test's `fmt.Print` and `t.Log` lines. Output printed outside any test (`TestMain`, `init`) is the file's output. A panic stops the package's test binary: the tests after it show as failed with "Did not run" and the reason.
 - The raw framework output of every run is in the **Live Test Runner: Test Output** channel. The extension's own log is in **Live Test Runner**.
 
 ## Related

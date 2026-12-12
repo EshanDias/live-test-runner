@@ -2,6 +2,21 @@
 
 Repo changelog: one line per change. What users see is in [the extension's changelog](packages/vscode-extension/CHANGELOG.md); the how and why in [docs/development/design](docs/development/design/).
 
+## [3.7.0] - Unreleased
+
+### Added
+- Go: `GoRunner` / `GoAdapter` (`go test -json`, results per package placed in files by `scanGoTestFile`), `GoBatchRunner`, `goServices.ts`, `goDiscovery.ts`.
+- Go coverage as the project's own coverage command (`goCoverageSetup.ts`), per-test coverage via a `go test -overlay` `TestMain` hook (`goTraceHook.ts`).
+- Go toolchain detection and the Go extension's test settings (`GoToolchains.ts`); settings `liveTestRunner.goPath`, `liveTestRunner.goTestArgs`; command **Select Go Toolchain**.
+- Go projects: modules with tests, nested modules, `go.work` modules, JS + Go in one folder (`goProjectsInFolder`, `projectFrameworks`).
+
+### Changed
+- A suite can carry its own result (`TestCaseRunResult.isSuite`); a scoped run by name keeps the tests under that name.
+- `ExecutorCommand.onStdoutLine` streams stdout lines; AI tools keep workspace paths out of failure messages and output.
+
+### Tooling
+- Go e2e scenarios and fixtures, `repo-go` in the real-repo matrix, `actions/setup-go` in CI.
+
 ## [3.6.0] - 2026-12-12
 
 ### Added

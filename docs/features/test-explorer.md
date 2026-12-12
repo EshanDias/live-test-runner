@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Who it is for** | Anyone who wants to see and run tests without a terminal |
-| **Frameworks** | Jest (including Create React App), Vitest, Angular (Vitest through `ng test`), pytest |
+| **Frameworks** | Jest (including Create React App), Vitest, Angular (Vitest through `ng test`), pytest, Go |
 | **Requirements** | [Test Explorer and editor: requirements](../requirements/test-explorer.md) |
 | **How it is built** | [Test Explorer and editor: design](../development/design/test-explorer.md) |
 
@@ -20,6 +20,7 @@ In most setups you only learn which tests exist by running them. Results then ap
 **The tree is ready before anything runs.** When you open a project, the extension reads the test files (without running them) and builds a tree in the sidebar: file → `describe` group → test, nested as deep as your code goes.
 
 - **Dynamic tests** (`test.each`, `@pytest.mark.parametrize`, template-literal names) appear as one entry that fills in with the real cases after a run.
+- **Go subtests**: a test whose `t.Run` names are written in the code shows them before it runs; a table-driven test shows its cases after the first run, named as Go names them (spaces become `_`, a repeated name gets `#01`). A test with subtests has its own status too: it fails when one of them fails, or when it fails by itself.
 - **Live updates:** adding, renaming or deleting a test updates the tree as you save.
 - **Fast reopening:** the parsed tree is cached, and only files changed since are read again.
 - **Score cards:** Total, Passed, Failed, plus Running while tests run. Click one to filter the tree; there is also a search box.
@@ -54,7 +55,7 @@ You open a project with 58 test files. Before you click anything, the sidebar li
 - Once a file has run, the framework's own line numbers replace the ones found by reading the code.
 - A failure message disappears from a line you edit: it may no longer be about that line. It comes back with the next run. **Dismiss** hides one until its test runs again.
 - **Update snapshot** always asks first, in a dialog that names the file that will change (the `.snap` file, or the test file itself for an inline snapshot). Then your framework rewrites only that test's snapshot, as `jest -u` / `vitest -u` would for that one test; your other tests' snapshots stay. Like `-u`, it also removes snapshots in that file that no test uses any more; the dialog says so. With unsaved changes in that file it asks you to save first. Review the change before you commit it. pytest snapshot plugins are not supported.
-- **Show diff** needs the framework to print both values (Jest and Vitest do for comparisons such as `toBe` and `toEqual`); pytest messages show without a diff.
+- **Show diff** needs the framework to print both values (Jest and Vitest do for comparisons such as `toBe` and `toEqual`); pytest and Go messages show without a diff.
 - Skipped and `todo` tests show as skipped, not as "not run"; a `todo` test has its own icon, so tests still to write stand out. Both count as skipped in the totals.
 - **Ignore** (⊘ on a row, or several rows picked with Cmd/Ctrl-click) leaves a file, suite or test out of the session's runs until Stop. See [Ignoring tests](ignoring-tests.md).
 

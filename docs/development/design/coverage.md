@@ -12,6 +12,7 @@ flowchart TD
   measure -->|Jest| ours["Jest's own coverage<br/>(babel-jest / v8) per test file"]
   measure -->|Vitest| v8["Vitest's provider<br/>istanbul JSON"]
   measure -->|pytest| cov["coverage.py via our plugin<br/>istanbul-shaped JSON"]
+  measure -->|Go| gocov["go test -cover (project's own flags)<br/>per-test profiles via -overlay TestMain"]
   ours --> store
   v8 --> store
   cov --> store
@@ -30,7 +31,10 @@ flowchart TD
 | `src/session/instrumentation/vitest/vitestCoverageProvider.mjs` | Vitest / Angular: wraps the project's own coverage provider and writes each test file's coverage on its own (C18). During that pass it remembers the provider's include answer per file name (`rememberIncluded`: Vitest 3 test-exclude compiles its globs on every call, run once per test file; same output); the v8 provider's conversion of a script with the same V8 ranges is reused within the pass (`rememberConversions`: 79% of 22,208 conversions on 2,500 Angular test files, the pass 25% faster, output identical) |
 | `src/store/ExecutionTraceStore.ts`, `src/session/traceRecords.ts` | The tests that ran each line (hover, C5): kept per source file, line and test file, so a batch's cost does not grow with the test files already traced (Sentry, 2,500 test files sharing components: 605 s of trace reading before, flat per batch now) |
 | `src/coverage/coverageScope.ts` | Which files count: the framework's own include / exclude (C4). Angular (`angularServices.ts`): every file `ng test`'s report lists, since the builder already applied `coverageInclude` / `coverageExclude` (the built-in rules would drop `app.config.ts` as a tool config) |
-| `src/coverage/istanbulCoverage.ts` | Reads Vitest's and pytest's istanbul-shaped output into the store |
+| `src/coverage/istanbulCoverage.ts` | Reads Vitest's, pytest's and Go's istanbul-shaped output into the store |
+| `packages/runner/src/framework/go/goCoverageSetup.ts` | The project's own coverage command (Makefile, Taskfile, justfile, scripts, CI workflow): `-coverpkg`, `-covermode`, tags |
+| `packages/runner/src/framework/go/goCoverProfile.ts` | Go text profiles → istanbul (a block of N statements = N statements, as `go tool cover` counts; functions from the source); `go tool cover -mode=set` output → a file's blocks at zero |
+| `packages/runner/src/framework/go/goTraceHook.ts` | The per-test hook added with `go test -overlay` (see Go below) |
 | `src/coverage/coverageRules.ts` | Merging by line when two frameworks test one file (C10) |
 | `src/coverage/statementLines.ts` | The lines a multi-line statement covers (C2) |
 | `src/editor/CoverageDecorationManager.ts` | The bars and the stale tint |
@@ -49,7 +53,7 @@ flowchart TD
 5. **Files (C14, C15).** A deleted file or folder: source entries leave, test files' contributions and trace entries go (`removePath`, `forgetTestFiles`). A created or edited source file is counted again: JS / TS by `SourceCounter.countFile`, Python by coverage.py's own analysis (`PytestBatchRunner.countSources` → the plugin's `count_files`, nothing run). Vitest's and coverage.py's merged reports list every file their settings cover; each is kept zeroed, so a file whose tests are gone shows 0%. A plain fallback run marks its test file *unmeasured* (C17).
 6. **pytest import-time lines.** Module-level code runs once per process, during collection, outside any test context. The plugin writes it as `imports`; the extension credits each such file to the batch's test files that import it (`PythonImportGraph.dependentsOf`: each test file's imports walked once for all imported files; asking per file walked them all again, up to 100 s per batch on the extension host), or to all of them when the graph cannot place it.
 7. **Lines (C2).** A line is uncovered when its statement never ran, partial when a branch on it has an arm with zero hits, covered otherwise. A statement spanning several lines marks each of them.
-8. **Covering tests (C5)** come from the execution trace (Jest, Vitest) or coverage.py's per-test contexts (pytest). Each test file's whole-file run replaces its entries. Whether a line is covered comes from the counters (the same as the bar). Status is read from the `ResultStore` at hover time.
+8. **Covering tests (C5)** come from the execution trace (Jest, Vitest), coverage.py's per-test contexts (pytest) or per-test Go profiles (Go ≥ 1.23). Each test file's whole-file run replaces its entries. Whether a line is covered comes from the counters (the same as the bar). Status is read from the `ResultStore` at hover time.
 9. **Editing (C6).** `MeasuredLines` keeps the text each measurement was taken on and matches the editor's lines to it: common prefix and suffix, then a longest-common-subsequence match of the middle. Indentation must match exactly, while inner spacing is ignored. Moved code loses its bars. When less than half the measured lines remain, the file shows no bars until measured again.
 10. **Saving (C7).** The file becomes `measured-stale` (grey tint) until its tests have measured the new version: the save's rerun, or the refresh after it.
 11. **No coverage package (C9).** The runner reports why coverage is off; the store keeps the reason and the Coverage tab shows it with what to install.
@@ -77,7 +81,7 @@ flowchart TD
 ## Testing
 
 - e2e: `coverage-editing`, `vitest-coverage`, `pytest-coverage`, `pytest-no-coverage`, `pytest-related`, `vitest-trace`, `ts-config`, `jest-vue`, `jest-svelte-esm`, `vitest-components`.
-- e2e `coverage-live`, `coverage-live-vitest`, `coverage-live-vitest-notrace`, `coverage-live-pytest` (shared checks in `e2e/lib/coverageLive.js`): removed test, code that stops calling a file, refresh after single-test reruns, new / edited / deleted source files, deleted test file, shared-variable suite (Jest, Vitest).
+- e2e `coverage-live`, `coverage-live-vitest`, `coverage-live-vitest-notrace`, `coverage-live-pytest`, `coverage-live-go` (shared checks in `e2e/lib/coverageLive.js`; the Go one follows a Makefile's `-coverpkg=./...`): removed test, code that stops calling a file, refresh after single-test reruns, new / edited / deleted source files, deleted test file, shared-variable suite (Jest, Vitest).
 - e2e `vitest4-notrace-coverage`: the same checks on Vitest 4 with the trace off.
 - Unit: `coverageContributions` (replace, versions, deletes, updating), `jestTraceTransform` (instrumented code behaves like the original), `statementLines`, `lineMatch`, `coverageScope`, `coverageMerge`, `coverageOff`, `istanbulCoverage`, `sourceMapLookup`, `traceRecords`; plugin `test_coverage_is_written_per_test_file`.
 

@@ -23,6 +23,7 @@ flowchart LR
 |---|---|
 | `src/session/TestDiscoveryService.ts` | Finds test files, parses them in batches, fills the `ResultStore`, watches for changes |
 | `src/session/instrumentation/shared/testDiscovery.js` | The JS / TS parser: `describe` / `it` / `test`, `.each`, `.only` / `.skip`, template-literal names, shared-variable detection. Uses the project's Babel when present, else a bundled parser |
+| `src/session/discovery/goDiscovery.ts` + runner `framework/go/goTestFiles.ts` | Go: a tokenizer and scanner of `_test.go` files (tests, fuzz targets, examples with output, literal `t.Run` subtests, testify suites); a test with subtests is a suite (dynamic ones come with the run); nested modules and folders `go test` skips are left out |
 | `src/session/discovery/pythonDiscovery.ts` | The pytest scanner: `python_files` under `testpaths`, `Test*` classes, `unittest.TestCase`, `parametrize` templates. A line scanner, no Python needed |
 | `src/cache/DiscoveryCache.ts` | Per-project cache of parse results keyed by file mtime; LRU capped at 10 projects / 500 MB |
 | `src/store/ResultStore.ts` | Flat node pool (`Map<id, TestNode>`) with `parentId` / `children`; status bubbles up; `LineMap` per file |
@@ -39,7 +40,7 @@ flowchart LR
 2. **Cache (E5).** Each entry is `{ mtime, result }`. On load, entries whose file changed or vanished are dropped, and only those files are parsed again (Q2).
 3. **Into the store.** Each discovered suite and test becomes a `TestNode` with id `{file}::{suite}::…::{name}`. Dynamic names become `template` nodes, which stay even with no cases (E3) and are ignored by status roll-ups so an empty template doesn't make its parent pass or fail.
 4. **LineMap.** Each file's map holds `line → { nodeId, fileId }`: identity only, never status. Decorations read the node's status from the store when they draw, so they can't go stale. After a run, the framework's own `location.line` replaces the parsed line (E12).
-5. **Runnable files (E6).** On Start the framework lists the files it runs (`jest --listTests`, `vitest list`, `pytest --collect-only`). Files it lists that discovery missed are added; discovered files it doesn't list are marked excluded and shown as skipped, not as failed.
+5. **Runnable files (E6).** On Start the framework lists the files it runs (`jest --listTests`, `vitest list`, `pytest --collect-only`, `go list`). Files it lists that discovery missed are added; discovered files it doesn't list are marked excluded and shown as skipped, not as failed.
 6. **Watcher (E4).** A created, changed or deleted test file is re-parsed and its nodes replaced, except while it is running (the result will replace them anyway).
 7. **Editor.** `DecorationManager` and `CodeLensProvider` are editor observers: they draw every visible file from its own project's store, whatever project is selected. CodeLens finds blocks with a line regex, not a parse, so it stays cheap on every keystroke.
 
@@ -54,6 +55,7 @@ flowchart LR
 | Regex for CodeLens | Cheap, runs on every edit; line-level accuracy is enough | Full parse per keystroke |
 | Placeholders for discovered tests that got no result are cleaned when the file's result arrives | The tree matches what really ran (`.each` cases, renamed tests) | Keep both: stale entries |
 | Update snapshot: a modal dialog every time, the framework writes (E15) | It is the only action that changes the user's project, so it needs a clear yes; the framework knows its snapshot format, and a run scoped by name keeps every other snapshot | Write `.snap` files ourselves; a setting to skip the dialog |
+| A Go test with subtests is a suite with a result of its own (`TestCaseRunResult.isSuite`, applied by `RunnerBackedAdapter` after the children) | Go reports a parent's own pass / fail, and a parent can fail by itself; a suite never counts as a test | A test node with children (counted twice), or dropping the parent's own result |
 | Failure lines from the failure text, not from structured errors | One parser for Jest's messages, our Vitest error text and pytest's report; the Results panel shows the same text | Per-framework structured errors (Jest `failureDetails`, Vitest `errors`): three code paths |
 | Mark the innermost project frame and the test's own frame | The line that threw and the line of the test that led there are the two a reader looks for | Only the test line: an error thrown in the code under test would point at the call |
 | An edited line shows no message (the line's text is remembered when first shown) | A message on the wrong line is worse than none, as with coverage bars | Move messages with edits |
@@ -63,6 +65,6 @@ flowchart LR
 
 ## Testing
 
-- e2e: `basic-full-run`, `basic-on-save`, `basic-running-count`, `basic-scoped-run`, `pytest-full-run`, `mixed-js-python`.
+- e2e: `basic-full-run`, `basic-on-save`, `basic-running-count`, `basic-scoped-run`, `pytest-full-run`, `mixed-js-python`, `go-full-run`, `go-scoped-run`.
 - Unit: `testDiscovery`, `pythonDiscovery`, `resultStore`, `testNames`, `statusFilter`, `duration`, `runnableFiles`.
 - Gaps: the cache's mtime keying (E5) and the switch to the framework's line numbers (E12).

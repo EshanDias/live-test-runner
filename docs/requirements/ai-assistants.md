@@ -7,7 +7,7 @@ What the feature must do, and how we check it does. For the plain-language descr
 | # | The extension must… | Checked by |
 |---|---|---|
 | A1 | Offer one set of `LTR_` tools to Copilot (VS Code language-model tools) and to MCP agents (Cursor, terminal agents), defined once; package.json declares exactly the catalog's tools | `aiCatalog.test.ts`; e2e `ai-bridge*` (tools/list, `vscode.lm.tools`) |
-| A2 | Answer from the stores the extension already holds (results, output, coverage, trace), with workspace-relative paths, no machine paths, and ids every other tool accepts | `aiTools.test.ts`; e2e `ai-bridge`, `ai-bridge-vitest`, `ai-bridge-pytest` |
+| A2 | Answer from the stores the extension already holds (results, output, coverage, trace), with workspace-relative paths, no machine paths, and ids every other tool accepts | `aiTools.test.ts`; e2e `ai-bridge`, `ai-bridge-vitest`, `ai-bridge-pytest`, `ai-bridge-go` |
 | A3 | Explain one failure in one answer: the error, expected / received, the stack, the line it was thrown from and the failing line in the test with code around them, the test's code, its output, the lines it ran | `aiTools.test.ts`; e2e `ai-bridge*` |
 | A4 | Never back-fill output: a scope that never ran on its own says so | `aiTools.test.ts` (get_output) |
 | A5 | Run tests only through the user's own code paths (▶ Run, a save's rerun), one assistant run at a time, cancellable, within the machine's budget; Stop cancels what an assistant queued | `aiTools.test.ts` (runs, cancel); e2e `ai-bridge*` (run_tests, verify_fix) |

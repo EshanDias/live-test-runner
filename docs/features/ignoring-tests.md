@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Who it is for** | Anyone with a slow, flaky or broken test in the way of the rest |
-| **Frameworks** | Jest (including Create React App), Vitest, Angular, pytest |
+| **Frameworks** | Jest (including Create React App), Vitest, Angular, pytest, Go |
 | **Requirements** | [Ignoring tests: requirements](../requirements/ignoring-tests.md) |
 | **How it is built** | [Ignoring tests: design](../development/design/ignoring-tests.md) |
 
@@ -13,7 +13,7 @@
 
 ## The problem
 
-You are fixing one part of the code, and a test elsewhere keeps getting in the way: it takes a minute, it fails for a reason you will deal with later, or it needs a service that is down. Skipping it means editing the test (`it.skip`, `@pytest.mark.skip`) and remembering to undo it before you commit.
+You are fixing one part of the code, and a test elsewhere keeps getting in the way: it takes a minute, it fails for a reason you will deal with later, or it needs a service that is down. Skipping it means editing the test (`it.skip`, `@pytest.mark.skip`, `t.Skip()`) and remembering to undo it before you commit.
 
 ## What Live Test Runner does
 
@@ -42,7 +42,8 @@ Hover a file, suite or test in the Test Explorer and click **⊘**. It is ignore
 - **Until Stop only.** Ignores are kept in memory, never on disk. A new session runs everything.
 - **Coverage** shows what the tests that ran covered. After an ignored test's file runs again, that test's lines no longer count.
 - An ignored file can still start when the framework itself picks the tests a save affects (Jest's `--findRelatedTests`, `vitest related`) before Live Test Runner has a trace. Its result is not shown, and its ignored tests stay shown as ignored.
-- A test that is skipped in code (`it.skip`, `@pytest.mark.skip`) stays skipped when you un-ignore it.
+- A test that is skipped in code (`it.skip`, `@pytest.mark.skip`, `t.Skip()`) stays skipped when you un-ignore it.
+- Go leaves an ignored subtest out by its name pattern (`-skip`); two ignored subtests with the same name under different parents can also leave out a same-named cousin.
 
 ## Related
 

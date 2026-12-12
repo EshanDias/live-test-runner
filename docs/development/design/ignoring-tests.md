@@ -20,6 +20,7 @@ flowchart LR
 | `src/store/ResultStore.ts` → `setIgnored`, `ignoreAllExcept`, `clearIgnored`, `isIgnored`, `ignoredNodesIn`, `applyIgnored` | The ignored ids (files and nodes), shown as `skipped` + `ignored` in the tree; `markFileRunning` / `markNodeRunning` skip ignored nodes |
 | `src/session/SessionManager.ts` → `setIgnored`, `runOnly`, `clearIgnored`, `_runFiles`, `_runTestCases`, `_runRelatedBatch` | Which runs leave what out; Stop clears the ignores |
 | `packages/runner/src/ignoredTests.ts` | `jestIgnorePattern`, `vitestIgnorePattern` (negative look-ahead over full names), `pytestIgnoreEnv` |
+| `packages/runner/src/GoRunner.ts` → `invocations`, `framework/go/goNames.ts` → `goSkipPattern` | Go: ignored top-level tests leave the `-run` list (exact); ignored subtests go in `-skip` (one alternation per level) |
 | `packages/runner/src/framework/pytest/ltr_pytest.py` → `pytest_collection_modifyitems` | Deselects `$LTR_PYTEST_DESELECT` tests by exact node id |
 | `src/session/{Jest,Vitest,Pytest}BatchRunner.ts` | Put `BatchRunOptions.ignored` on the command line (Angular goes through the Vitest batch runner; `AngularRunner.nameFilterArgs` uses `--filter`) |
 | `src/webview/testListLayout.js`, `src/webview/views/testListView.js` | ⊘ row button, struck-through rows, multi-select, the selection bar, **Un-ignore all** in the list toolbar (shown only while anything is ignored) |
@@ -34,6 +35,7 @@ flowchart LR
    - Vitest: `-t` with the same shape, each space matching ` > ` or ` ` (Vitest 5 and older name styles)
    - Angular: the same pattern through `--filter`
    - pytest: `$LTR_PYTEST_DESELECT` = `[[file, "Class::test[param]"], …]`; the plugin deselects exact names and everything under them
+   - Go: the file's package runs with `-run` listing its top-level tests minus the ignored ones, and `-skip` for ignored subtests
 4. **Marking running.** `markFileRunning` skips ignored nodes, so a run that leaves them out never marks them running, and `cleanupStaleNodes` never removes them (pytest reports nothing for a deselected test).
 5. **Related runs (I10).** Jest's `--findRelatedTests` and `vitest related` pick their own files, so there is no safe name filter. Results for ignored files are dropped (`owns`), and `applyIgnored` puts ignored tests back after each result.
 6. **Un-ignore and Stop (I6, I7).** Un-ignoring reruns the files involved when a session is on. `stop()` calls `clearIgnored()`. `resetToPending()` (Start) re-applies the ignores.
@@ -54,6 +56,6 @@ flowchart LR
 ## Testing
 
 - Unit: `test/ignoredTests.test.ts` (store, Explorer filter), `packages/runner/test/ignoredTests.test.ts` (patterns), `test_ignored_tests_are_deselected_by_exact_name` (plugin).
-- e2e: `ignore-tests` (Jest), `ignore-tests-vitest`, `ignore-tests-pytest`, `ignore-tests-angular` (one shared scenario, `e2e/lib/ignoreTests.js`); `diag-screenshots-ignore` drives multi-select and "Run only these" in the real webview.
+- e2e: `ignore-tests` (Jest), `ignore-tests-vitest`, `ignore-tests-pytest`, `ignore-tests-angular`, `ignore-tests-go` (one shared scenario, `e2e/lib/ignoreTests.js`); `diag-screenshots-ignore` drives multi-select and "Run only these" in the real webview.
 - Unit: `test/aiTools.test.ts` (AI tool fields, "run everything").
 - Gap: related runs with an ignored file (I10, e2e).

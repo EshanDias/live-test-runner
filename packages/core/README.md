@@ -6,7 +6,7 @@ Shared session state used by the VS Code extension.
 
 ## What it does
 
-Framework-neutral: it works with whatever `TestRunner` the extension hands it (Jest's, Vitest's or pytest's).
+Framework-neutral: it works with whatever `TestRunner` the extension hands it (Jest's, Vitest's, pytest's or Go's).
 
 This package owns **session state** — whether a project's session is on, and the runner it uses.
 
