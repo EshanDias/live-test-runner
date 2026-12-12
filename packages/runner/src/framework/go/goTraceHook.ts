@@ -289,8 +289,10 @@ export function instrumentGoTestFile(source: string): string | undefined {
 }
 
 export interface GoHookPackage {
-  /** The package folder (absolute). */
+  /** The package folder (absolute, the editor's spelling). */
   dir: string;
+  /** The folder as go spells it (go list's Dir), used for the overlay's paths. */
+  goDir?: string;
   /** Its import path (the external test package's stub links to it). */
   importPath: string;
   /** The package clause of its own (internal) test files / sources, when it has any. */
@@ -310,21 +312,23 @@ export function writeGoOverlay(dir: string, packages: GoHookPackage[]): { overla
   fs.mkdirSync(dir, { recursive: true });
   const replace: Record<string, string> = {};
   const keys = new Map<string, string>();
-  // Go matches overlay paths against the files it reads: real paths (macOS /private/var, resolved symlinks).
+  // Go matches overlay paths against the paths it reads, as it spells them: go list's Dir
+  // (Windows 8.3 names, a lower-case drive, macOS /private/var), and the real path as a fallback.
   const real = (p: string) => { try { return fs.realpathSync.native(p); } catch { return p; } };
+  const spellings = (p: GoHookPackage) => [...new Set([p.goDir ?? real(p.dir), real(p.dir)])];
   packages.forEach((p, i) => {
     const key = `p${i}`;
     keys.set(key, p.dir);
-    const pkgDir = real(p.dir);
+    const dirs = spellings(p);
     const hookPackage = p.internalName ?? p.xtestName;
     if (!hookPackage) { return; }
     const hook = path.join(dir, `${key}_${GO_HOOK_FILE}`);
     fs.writeFileSync(hook, goTraceHookSource(hookPackage, key), 'utf8');
-    replace[path.join(pkgDir, GO_HOOK_FILE)] = hook;
+    for (const d of dirs) { replace[path.join(d, GO_HOOK_FILE)] = hook; }
     if (p.internalName && p.xtestName) {
       const stub = path.join(dir, `${key}_${GO_HOOK_STUB_FILE}`);
       fs.writeFileSync(stub, goTraceHookStub(p.xtestName, p.importPath), 'utf8');
-      replace[path.join(pkgDir, GO_HOOK_STUB_FILE)] = stub;
+      for (const d of dirs) { replace[path.join(d, GO_HOOK_STUB_FILE)] = stub; }
     }
     for (const file of p.testFiles) {
       let src: string;
@@ -333,7 +337,7 @@ export function writeGoOverlay(dir: string, packages: GoHookPackage[]): { overla
       if (!instrumented) { continue; }
       const copy = path.join(dir, `${key}_${path.basename(file)}`);
       fs.writeFileSync(copy, instrumented, 'utf8');
-      replace[path.join(pkgDir, path.basename(file))] = copy;
+      for (const d of dirs) { replace[path.join(d, path.basename(file))] = copy; }
     }
   });
   const overlay = path.join(dir, 'overlay.json');

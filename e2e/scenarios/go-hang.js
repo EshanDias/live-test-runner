@@ -11,7 +11,10 @@ const h = require('../lib/harness');
 
 function testBinaries(name) {
   const { spawnSync } = require('child_process');
-  if (process.platform === 'win32') { return []; }
+  if (process.platform === 'win32') {
+    const out = spawnSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8' }).stdout || '';
+    return out.split(/\r?\n/).filter((l) => l.toLowerCase().startsWith(`"${name}.test.exe"`));
+  }
   return (spawnSync('ps', ['-axo', 'command'], { encoding: 'utf8' }).stdout || '').split('\n').filter((l) => (l.trim().split(/\s+/)[0] || '').endsWith(`${name}.test`));
 }
 

@@ -88,8 +88,16 @@ export function parseGoProfile(...texts: string[]): GoProfile {
  * `NumStmt`, as a profile of zero counts keyed `name`.
  */
 export function parseCoverInstrumented(text: string, name: string): GoProfile {
-  const pos = /Pos:\s*\[[^\]]*\]uint32\{([\s\S]*?)\}/.exec(text)?.[1] ?? '';
-  const num = /NumStmt:\s*\[[^\]]*\]uint16\{([\s\S]*?)\}/.exec(text)?.[1] ?? '';
+  // The `{ … }` body after a field name, found with indexOf (no backtracking regex over generated source).
+  const body = (field: string): string => {
+    const at = text.indexOf(`${field}:`);
+    if (at < 0) { return ''; }
+    const open = text.indexOf('{', at);
+    const close = open < 0 ? -1 : text.indexOf('}', open);
+    return open < 0 || close < 0 ? '' : text.slice(open + 1, close);
+  };
+  const pos = body('Pos');
+  const num = body('NumStmt');
   const nums = (s: string) => s.replace(/\/\/[^\n]*/g, '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => Number(x));
   const p = nums(pos);
   const n = nums(num);

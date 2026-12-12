@@ -14,6 +14,8 @@ export interface GoPackage {
   ImportPath: string;
   Name: string;
   Dir: string;
+  /** The folder exactly as go reported it (Go's own spelling: Windows 8.3 names, macOS /private/var) — overlay paths must match it. */
+  GoDir?: string;
   GoFiles?: string[];
   CgoFiles?: string[];
   TestGoFiles?: string[];
@@ -102,6 +104,7 @@ export class GoModulePackages {
   constructor(readonly root: string, readonly packages: GoPackage[]) {
     for (const p of packages) {
       // go reports real paths (macOS /private/var, resolved symlinks): back to the editor's spelling.
+      p.GoDir ??= p.Dir;
       p.Dir = fromRunnerPath(p.Dir);
       this.byImportPath.set(p.ImportPath, p);
       this.byDir.set(norm(p.Dir), p);

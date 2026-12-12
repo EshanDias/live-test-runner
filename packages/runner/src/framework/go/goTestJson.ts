@@ -237,7 +237,8 @@ export class GoTestStream {
 
 /** `pkg [pkg.test]` → `pkg`. */
 function buildKey(importPath: string): string {
-  return importPath.replace(/\s+\[.*\]$/, '');
+  const i = importPath.indexOf(' [');
+  return i < 0 ? importPath : importPath.slice(0, i);
 }
 
 /** How Go's names relate: each test's ancestors and own title. */

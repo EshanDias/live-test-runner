@@ -831,7 +831,20 @@ export function activate(context: vscode.ExtensionContext) {
     // Files changed outside the editor (git pull, branch switch, generators) rerun like a save.
     diskWatcher,
     diskWatcher.onDidChange((uri) => externalChanges.fileChanged(uri.fsPath)),
-    diskWatcher.onDidCreate((uri) => externalChanges.fileChanged(uri.fsPath)),
+    diskWatcher.onDidCreate((uri) => {
+      externalChanges.fileChanged(uri.fsPath);
+      // A new folder: Linux's watcher can miss files written into it right after it appears
+      // (a new Go package, a generator) — look inside once the writes have settled.
+      let isDir = false;
+      try { isDir = fs.statSync(uri.fsPath).isDirectory(); } catch { /* gone */ }
+      if (!isDir || /[\\/](node_modules|\.git)([\\/]|$)/.test(uri.fsPath)) { return; }
+      setTimeout(() => {
+        for (const file of filesIn(uri.fsPath, 3, 200)) {
+          owner(file)?.discovery.fileAppeared(file);
+          externalChanges.fileChanged(file);
+        }
+      }, 500);
+    }),
     // A deleted file (or folder) leaves the coverage totals.
     diskWatcher.onDidDelete((uri) => { if (!/[\\/](node_modules|\.git)([\\/]|$)/.test(uri.fsPath)) { owner(uri.fsPath)?.session.onFilesDeleted([uri.fsPath]); } }),
     { dispose: () => externalChanges.dispose() },
@@ -1072,4 +1085,20 @@ function focusResult(
   const scope = node?.type === 'test' ? 'test' : node?.type === 'suite' ? 'suite' : 'file';
   selection.select({ scope, fileId, nodeId });
   resultsView.postMessage({ type: 'scope-changed', scope, fileId, nodeId });
+}
+
+/** Files below `dir` (at most `depth` folders down, `max` files; dependency and hidden folders skipped). */
+function filesIn(dir: string, depth: number, max: number): string[] {
+  const out: string[] = [];
+  const walk = (d: string, left: number) => {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (out.length >= max) { return; }
+      const p = path.join(d, e.name);
+      if (e.isFile()) { out.push(p); } else if (e.isDirectory() && left > 0 && !e.name.startsWith('.') && e.name !== 'node_modules') { walk(p, left - 1); }
+    }
+  };
+  walk(dir, depth);
+  return out;
 }

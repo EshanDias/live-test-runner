@@ -55,6 +55,8 @@ const EMPTY_SET: ReadonlySet<string> = new Set();
 
 export class TestDiscoveryService {
   private _watchers: vscode.FileSystemWatcher[] = [];
+  /** The watchers' change handler (also for files found in a new folder, see fileAppeared). */
+  private _onFileChange: ((uri: vscode.Uri) => void) | undefined;
   private _discoveryPromise: Promise<void> = Promise.resolve();
   private _isDiscovering = false;
   private _hasCompleted = false;
@@ -130,6 +132,14 @@ export class TestDiscoveryService {
         callbacks.onComplete();
         this._setupWatcher(projectRoot, store, callbacks);
       });
+  }
+
+  /**
+   * A file found in a folder created on disk (Linux's watcher can miss files
+   * written right after their folder appears): discovered like a created file.
+   */
+  fileAppeared(filePath: string): void {
+    this._onFileChange?.(vscode.Uri.file(filePath));
   }
 
   /**
@@ -287,6 +297,7 @@ export class TestDiscoveryService {
       }
     };
 
+    this._onFileChange = handleChange;
     for (const glob of this._discoverer.patterns(projectRoot)) {
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(projectRoot, glob));
       watcher.onDidChange(handleChange);

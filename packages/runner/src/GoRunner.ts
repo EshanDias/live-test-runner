@@ -31,15 +31,22 @@ export function invalidateGoPackages(root?: string): void {
 
 /** A test file's static scan, cached by modification time. */
 export function scanGoFile(file: string): GoTestFileInfo | undefined {
-  let st: fs.Stats;
-  try { st = fs.statSync(file); } catch { return undefined; }
-  const known = _scans.get(file);
-  if (known && known.mtimeMs === st.mtimeMs) { return known.info; }
-  let info: GoTestFileInfo;
-  try { info = scanGoTestFile(fs.readFileSync(file, 'utf8')); } catch { return undefined; }
-  if (_scans.size > 20_000) { _scans.clear(); }
-  _scans.set(file, { mtimeMs: st.mtimeMs, info });
-  return info;
+  // One open file: its time and its content belong together.
+  let fd: number;
+  try { fd = fs.openSync(file, 'r'); } catch { return undefined; }
+  try {
+    const st = fs.fstatSync(fd);
+    const known = _scans.get(file);
+    if (known && known.mtimeMs === st.mtimeMs) { return known.info; }
+    const info = scanGoTestFile(fs.readFileSync(fd, 'utf8'));
+    if (_scans.size > 20_000) { _scans.clear(); }
+    _scans.set(file, { mtimeMs: st.mtimeMs, info });
+    return info;
+  } catch {
+    return undefined;
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 /** Roots where the per-test coverage hook did not compile: measured without it for the rest of the window. */
@@ -621,6 +628,7 @@ export class GoRunner extends CommandRunner {
       const xtest = (pkg.XTestGoFiles ?? []).map((f) => path.join(pkg.Dir, f));
       out.push({
         dir: pkg.Dir,
+        ...(pkg.GoDir ? { goDir: pkg.GoDir } : {}),
         importPath: pkg.ImportPath,
         ...(hasInternal ? { internalName: pkg.Name } : {}),
         ...(xtest.length > 0 ? { xtestName: scanGoFile(xtest[0])?.packageName || `${pkg.Name}_test` } : {}),

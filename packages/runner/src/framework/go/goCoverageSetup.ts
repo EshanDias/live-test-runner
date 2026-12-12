@@ -50,7 +50,10 @@ export function coverageCommands(text: string): { line: number; command: string 
     let cmd = lines[i];
     while (/\\\s*$/.test(cmd) && i + 1 < lines.length) { cmd = cmd.replace(/\\\s*$/, ' ') + lines[++i]; }
     if (/^\s*#/.test(cmd)) { continue; }
-    const runsTests = /(\bgo\b|\$\(GO\)|\$\{GO\}|\$GO\b|\brichgo\b|\bgotest\b)[^#\n]*?\btest\b/.test(cmd) || /\bgotestsum\b/.test(cmd);
+    // A word-by-word look (no backtracking regex over the whole line): `go … test`, `$(GO) test`, richgo, gotestsum.
+    const words = cmd.split('#')[0].split(/\s+/);
+    const goAt = words.findIndex((w) => /^(go|\$\(GO\)|\$\{GO\}|\$GO|richgo|gotest)$/.test(w.replace(/^[@-]+/, '')));
+    const runsTests = (goAt >= 0 && words.slice(goAt + 1).includes('test')) || words.some((w) => /^gotestsum$/.test(w));
     if (runsTests && /\s-(cover(profile|pkg|mode)?)(\s|=|$)/.test(cmd)) { out.push({ line: start + 1, command: cmd.trim() }); }
   }
   return out;

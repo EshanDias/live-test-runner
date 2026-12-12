@@ -7,9 +7,13 @@ const fs = require('fs');
 const path = require('path');
 const h = require('../lib/harness');
 
+/** Running processes whose executable ends with `marker` (`slowpkg.test`; `.exe` on Windows). */
 function processes(marker) {
   const { spawnSync } = require('child_process');
-  if (process.platform === 'win32') { return []; }
+  if (process.platform === 'win32') {
+    const out = spawnSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8' }).stdout || '';
+    return out.split(/\r?\n/).filter((l) => l.toLowerCase().startsWith(`"${marker}.exe"`));
+  }
   return (spawnSync('ps', ['-axo', 'command'], { encoding: 'utf8' }).stdout || '').split('\n').filter((l) => (l.trim().split(/\s+/)[0] || '').endsWith(marker));
 }
 
