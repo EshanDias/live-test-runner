@@ -122,3 +122,31 @@ describe('snapshot failures', () => {
     expect(parseFailure(message).snapshot).toBe(kind);
   });
 });
+
+describe('Go failures', () => {
+  it('t.Error lines: the location, and the message without it', () => {
+    const f = parseFailure('calc_test.go:23: Add(2, 2) = 4, want 5');
+    expect([f.summary, f.frames]).toEqual(['Add(2, 2) = 4, want 5', [{ file: 'calc_test.go', line: 23 }]]);
+  });
+  it('panics: the project frames of the stack (paths with spaces), innermost first; Go and module-cache frames left out', () => {
+    const f = parseFailure([
+      'panic: runtime error: index out of range [2] with length 2 [recovered, repanicked]',
+      '',
+      'goroutine 7 [running]:',
+      'testing.tRunner.func1.2({0x1, 0x2})',
+      '\t/usr/local/go/src/testing/testing.go:2125 +0x232',
+      'example.com/m/aicart.Total(...)',
+      '\t/Users/me/my project/aicart/aicart.go:7 +0x1d',
+      'example.com/m/aicart.TestTotalsPrices(0xc000)',
+      '\t/Users/me/my project/aicart/aicart_test.go:12 +0x28',
+      'github.com/x/y.Do()',
+      '\t/Users/me/go/pkg/mod/github.com/x/y@v1.0.0/y.go:3 +0x1',
+    ].join('\n'));
+    expect(f.frames).toEqual([{ file: '/Users/me/my project/aicart/aicart.go', line: 7 }, { file: '/Users/me/my project/aicart/aicart_test.go', line: 12 }]);
+    expect(f.summary).toMatch(/^panic: runtime error: index out of range/);
+  });
+  it('testify Error Trace lines', () => {
+    const f = parseFailure('\tError Trace:\t/p/calc_test.go:45\n\tError:      \tNot equal:');
+    expect(f.frames).toEqual([{ file: '/p/calc_test.go', line: 45 }]);
+  });
+});

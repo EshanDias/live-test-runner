@@ -35,7 +35,7 @@ const PYTEST_LOCATION = /^((?:[A-Za-z]:)?[^:\s][^:]*\.py):(\d+):(?: \w[\w.]*)?$/
 /** Go: `calc_test.go:25: want 5` — where t.Error / t.Fatal was called (relative to the package). */
 const GO_LOCATION = /^\s*((?:[A-Za-z]:)?[^:\s][^:]*\.go):(\d+): (.*)$/;
 /** Go: a panic's stack line `\t/abs/calc.go:35 +0x28`, or testify's `Error Trace:\t/abs/x_test.go:45`. */
-const GO_STACK = /^\s*(?:Error Trace:\s+)?((?:[A-Za-z]:)?[\\/][^:\s]*\.go):(\d+)(?: \+0x[0-9a-f]+)?\s*$/;
+const GO_STACK = /^\s*(?:Error Trace:\s+)?((?:[A-Za-z]:)?[\\/][^:]*?\.go):(\d+)(?: \+0x[0-9a-f]+)?\s*$/;
 /** Go frames of the toolchain or of dependencies (module cache), not of the project. */
 const GO_INTERNAL = /[\\/](src[\\/](runtime|testing|reflect|internal|sync)[\\/]|pkg[\\/]mod[\\/])/;
 /** Frames that belong to the test runner or Node, not to the project. */

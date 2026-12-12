@@ -357,7 +357,7 @@ export class AiTools {
       framework: fw.displayName,
       error: {
         summary: parsed.summary,
-        message: cap(node.failureMessages.map((m) => parseFailure(m).message).join('\n\n'), MAX_MESSAGE),
+        message: cap(this._relText(node.failureMessages.map((m) => parseFailure(m).message).join('\n\n')), MAX_MESSAGE),
         ...(parsed.expected !== undefined ? { expected: cap(parsed.expected, MAX_SIDE), received: cap(parsed.actual ?? '', MAX_SIDE) } : {}),
         stack: frames.map((fr) => `${this.ids.rel(fr.file)}:${fr.line}`),
       },
@@ -990,8 +990,23 @@ export class AiTools {
       captured: true,
       lines: shown.length,
       ...(lines.length > shown.length ? { truncated: `last ${shown.length} of ${lines.length} lines` } : {}),
-      text: cap(shown.join('\n'), 12_000),
+      text: cap(this._relText(shown.join('\n')), 12_000),
     };
+  }
+
+  /**
+   * Text with the workspace folders' paths made relative (a Go panic prints
+   * absolute paths — the real ones, macOS /private/var — in its stack): no
+   * machine paths reach the assistant.
+   */
+  private _relText(text: string): string {
+    let out = text;
+    for (const folder of this._host.folders()) {
+      for (const spelling of new Set([folder, realPathOf(folder)])) {
+        out = out.split(spelling + path.sep).join('').split(spelling + '/').join('');
+      }
+    }
+    return out;
   }
 
   private _frameFile(file: string, p: BridgeProject, testFile: string): string {
@@ -1049,6 +1064,10 @@ export class AiTools {
 }
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────
+
+function realPathOf(p: string): string {
+  try { return fs.realpathSync.native(p); } catch { return p; }
+}
 
 function readManifest(file: string): Manifest | undefined {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) as Manifest; } catch { return undefined; }

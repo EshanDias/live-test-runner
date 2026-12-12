@@ -234,7 +234,12 @@ export class GoRunner extends CommandRunner {
    * leave the `-run` list, deeper ones become `-skip`.
    */
   async invocations(files: string[], names?: string[], ignored: { file: string; fullName: string }[] = []): Promise<GoInvocation[]> {
-    const pkgs = await this.packages();
+    let pkgs = await this.packages();
+    // A test file go list did not know (created since, or in a new folder): list again once.
+    if (files.some((f) => !pkgs.packageOf(f) || !testFilesOf(pkgs.packageOf(f)!).some((x) => samePath(x, f)))) {
+      invalidateGoPackages(this.requireProjectRoot());
+      pkgs = await this.packages();
+    }
     const whole: GoInvocation = { pkgs: [], filesByPkg: new Map() };
     const partial: { pkg: GoPackage; files: string[]; names: string[] }[] = [];
     const byPkg = new Map<string, { pkg: GoPackage; files: string[] }>();
