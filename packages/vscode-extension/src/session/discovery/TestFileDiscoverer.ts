@@ -82,30 +82,39 @@ function testFilePatterns(): string[] {
 }
 
 /**
- * JS and Python tests in one project: JS / TS files go
- * to `js`, `.py` files to `python`; each pattern keeps its part's exclude.
+ * Tests of several languages in one project (JS + Python, JS + Go): each
+ * file goes to the part whose language it is (`.py` → pytest's scanner,
+ * `_test.go` → Go's), everything else to `js`; each pattern keeps its part's exclude.
  */
-export function mixedDiscoverer(js: TestFileDiscoverer, python: TestFileDiscoverer): TestFileDiscoverer {
+export function mixedDiscoverer(js: TestFileDiscoverer, others: { owns: (filePath: string) => boolean; discoverer: TestFileDiscoverer }[]): TestFileDiscoverer {
   const owner = new Map<string, TestFileDiscoverer>();
-  const isPython = (fp: string) => /\.pyi?$/i.test(fp);
+  const partOf = (fp: string) => others.find((o) => o.owns(fp))?.discoverer ?? js;
   return {
     patterns: (root) => {
       owner.clear();
       const out: string[] = [];
-      for (const part of [js, python]) {
+      for (const part of [js, ...others.map((o) => o.discoverer)]) {
         for (const p of part.patterns(root)) {
           if (!owner.has(p)) { owner.set(p, part); out.push(p); }
         }
       }
       return out;
     },
-    exclude: python.exclude,
-    excludeFor: (pattern) => owner.get(pattern)?.exclude ?? js.exclude,
-    accepts: (fp) => (isPython(fp) ? python.accepts(fp) : js.accepts(fp)),
-    discover: (source, fp, root) => (isPython(fp) ? python : js).discover(source, fp, root),
+    exclude: others[0]?.discoverer.exclude ?? js.exclude,
+    excludeFor: (pattern) => {
+      const part = owner.get(pattern) ?? js;
+      return part.excludeFor?.(pattern) ?? part.exclude;
+    },
+    accepts: (fp) => partOf(fp).accepts(fp),
+    discover: (source, fp, root) => partOf(fp).discover(source, fp, root),
     testsLabel: 'tests',
   };
 }
+
+/** A `.py` / `.pyi` file (pytest's part of a mixed project). */
+export const isPythonFile = (fp: string): boolean => /\.pyi?$/i.test(fp);
+/** A `.go` file (Go's part of a mixed project). */
+export const isGoFile = (fp: string): boolean => /\.go$/i.test(fp);
 
 /** Jest / Vitest: the testFilePatterns setting, parsed with Babel. */
 export const jsDiscoverer: TestFileDiscoverer = {

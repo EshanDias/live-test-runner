@@ -290,11 +290,13 @@ export function toFileResults(
       ? (t.errors.length > 0 ? t.errors : t.output).map(dedent).join('\n').trim()
       : '';
     const entry = byFile.get(file)!;
+    const isSuite = outcomes.some((o) => o.name.startsWith(t.name + '/'));
     entry.cases.push({
       ancestorTitles: ancestors,
       title,
       fullName,
       status,
+      ...(isSuite ? { isSuite: true } : {}),
       duration: t.elapsed !== undefined ? Math.round(t.elapsed * 1000) : undefined,
       failureMessages: failure ? [failure] : [],
       ...(line ? { location: { line, column: 1 } } : {}),

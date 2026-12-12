@@ -72,10 +72,10 @@ export interface FrameworkServices {
   readonly framework: FrameworkId;
   /**
    * The language of the code the framework loads (default `js`). In a JS +
-   * Python project a saved source file reruns only the frameworks of its
-   * language (a `.py` save never wakes Jest).
+   * Python (or Go) project a saved source file reruns only the frameworks of
+   * its language (a `.py` or `.go` save never wakes Jest).
    */
-  readonly language?: 'js' | 'python';
+  readonly language?: 'js' | 'python' | 'go';
   /** How session runs are split into processes (see {@link BatchPolicy}); undefined = the default. */
   readonly batchPolicy?: BatchPolicy;
   /** Name shown to the user ("Jest"). */

@@ -135,6 +135,11 @@
         "category": "Live Test Runner"
       },
       {
+        "command": "liveTestRunner.selectGoToolchain",
+        "title": "Select Go Toolchain",
+        "category": "Live Test Runner"
+      },
+      {
         "command": "liveTestRunner.openGuide",
         "title": "Open Guide",
         "category": "Live Test Runner"
@@ -307,6 +312,21 @@
           "default": [],
           "scope": "resource",
           "markdownDescription": "pytest projects: extra arguments for every pytest run, e.g. `[\"-m\", \"not slow\"]`. The project's own `addopts` already apply."
+        },
+        "liveTestRunner.goPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Go projects: the `go` binary (or a GOROOT folder) that runs the tests. Empty = automatic: the Go extension's `go.alternateTools` / `go.goroot`, then `PATH`, then the usual install folders."
+        },
+        "liveTestRunner.goTestArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "Go projects: extra `go test` flags for every run, e.g. `[\"-race\", \"-short\"]`. The Go extension's `go.testFlags`, `go.buildTags`, `go.testEnvVars` and `go.testEnvFile` already apply."
         },
         "liveTestRunner.runMode": {
           "type": "string",

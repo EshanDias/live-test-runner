@@ -3,7 +3,7 @@
  * summary, where it happened, and the expected / received values when the
  * framework printed them. Works on the plain text each framework reports
  * (ANSI already stripped): Jest's failure messages, our Vitest error text,
- * pytest's report.
+ * pytest's report, Go's test output (t.Error lines, panics, testify).
  */
 
 export interface FailureFrame {
@@ -32,6 +32,12 @@ export interface ParsedFailure {
 const STACK_FRAME = /^\s*(?:at\s+(?:.*?\()?|❯\s+)(?:file:\/\/)?((?:[A-Za-z]:)?[^():]+):(\d+):(\d+)\)?\s*$/;
 /** pytest: `tests/test_math.py:5: AssertionError` (a frame the error passed through has no name). */
 const PYTEST_LOCATION = /^((?:[A-Za-z]:)?[^:\s][^:]*\.py):(\d+):(?: \w[\w.]*)?$/;
+/** Go: `calc_test.go:25: want 5` — where t.Error / t.Fatal was called (relative to the package). */
+const GO_LOCATION = /^\s*((?:[A-Za-z]:)?[^:\s][^:]*\.go):(\d+): (.*)$/;
+/** Go: a panic's stack line `\t/abs/calc.go:35 +0x28`, or testify's `Error Trace:\t/abs/x_test.go:45`. */
+const GO_STACK = /^\s*(?:Error Trace:\s+)?((?:[A-Za-z]:)?[\\/][^:\s]*\.go):(\d+)(?: \+0x[0-9a-f]+)?\s*$/;
+/** Go frames of the toolchain or of dependencies (module cache), not of the project. */
+const GO_INTERNAL = /[\\/](src[\\/](runtime|testing|reflect|internal|sync)[\\/]|pkg[\\/]mod[\\/])/;
 /** Frames that belong to the test runner or Node, not to the project. */
 const INTERNAL = /[\\/]node_modules[\\/]|^node:|^internal[\\/]|^<anonymous>$/;
 
@@ -52,6 +58,17 @@ export function parseFailure(text: string): ParsedFailure {
       continue;
     }
     if (/^\s+at\s/.test(l)) { continue; } // a stack line without a location (`at new Promise (<anonymous>)`)
+    const gs = GO_STACK.exec(l);
+    if (gs) {
+      if (!GO_INTERNAL.test(gs[1])) { frames.push({ file: gs[1], line: Number(gs[2]) }); }
+      continue;
+    }
+    const gl = GO_LOCATION.exec(l);
+    if (gl) {
+      frames.push({ file: gl[1], line: Number(gl[2]) });
+      messageLines.push(gl[3]);
+      continue;
+    }
     const p = PYTEST_LOCATION.exec(l.trim());
     if (p) { frames.push({ file: p[1], line: Number(p[2]) }); }
     messageLines.push(l);

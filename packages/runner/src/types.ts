@@ -68,6 +68,12 @@ export interface TestCaseRunResult {
   failureMessages: string[];
   /** 1-based source location reported by the framework (requires framework support) */
   location?: { line: number; column: number };
+  /**
+   * The result of a suite itself, not of a test (Go: a test with subtests
+   * has its own pass / fail and messages). Applied to the suite node after
+   * its children; never counted as a test.
+   */
+  isSuite?: boolean;
 }
 
 export interface ConsoleEntry {

@@ -42,6 +42,7 @@ import { updateSnapshot, setSnapshotDialogAnswerForE2E } from './editor/updateSn
 import { logger } from './utils/logger';
 import { buildDiagnosticReport } from './utils/diagnostics';
 import { initPythonInterpreters } from './python/PythonInterpreters';
+import { initGoToolchains, goToolchainChip } from './go/GoToolchains';
 import { pythonEnvChip } from './python/pythonEnvChip';
 import { AiBridge } from './ai/AiBridge';
 import { openConnectAi, connectModel } from './ai/ConnectAiPanel';
@@ -92,6 +93,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   // pytest projects: which Python runs them (the user's choice is kept in the workspace storage).
   const pythons = initPythonInterpreters(context.workspaceState);
+  const goChains = initGoToolchains();
 
   // Ensure the shared base directories exist up front so no path checks fail later.
   for (const dir of [LTR_BASE_TMP_DIR, LTR_BASE_CACHE_DIR]) {
@@ -399,6 +401,13 @@ export function activate(context: vscode.ExtensionContext) {
   // ── Python environment chip (pytest projects): which Python runs the tests ──
   const refreshPythonChip = (): void => {
     const ctx = projects.selected;
+    // Go projects: the same chip shows the Go toolchain.
+    if (ctx && !ctx.usesFramework('pytest') && ctx.usesFramework('go')) {
+      const status = goChains.status(ctx.root);
+      explorerView.setPythonEnv({ ...goToolchainChip(status), action: 'select-go' });
+      if (!status) { goChains.ensure(ctx.root, { quiet: true }).catch(() => { /* shown on the chip */ }); }
+      return;
+    }
     if (!ctx || !ctx.usesFramework('pytest')) { explorerView.setPythonEnv(null); return; }
     const status = pythons.status(ctx.root);
     explorerView.setPythonEnv(pythonEnvChip(status));
@@ -410,6 +419,8 @@ export function activate(context: vscode.ExtensionContext) {
     projects.onDidChangeProjects(() => refreshPythonChip()),
     pythons.onDidChange.event((root) => { if (projects.selected?.root === root) { refreshPythonChip(); } }),
     pythons.onDidChange,
+    goChains.onDidChange.event((root) => { if (projects.selected?.root === root) { refreshPythonChip(); } }),
+    goChains.onDidChange,
   );
   projects.refresh();
   refreshPythonChip();
@@ -617,6 +628,18 @@ export function activate(context: vscode.ExtensionContext) {
         await ctx.session.start();
       }
     }),
+    vscode.commands.registerCommand('liveTestRunner.selectGoToolchain', async (projectRoot?: unknown) => {
+      const ctx = (typeof projectRoot === 'string' ? projects.contexts.find((c) => c.root === projectRoot) : undefined)
+        ?? (projects.selected?.usesFramework('go') ? projects.selected : projects.contexts.find((c) => c.usesFramework('go')));
+      if (!ctx) {
+        void vscode.window.showInformationMessage('Live Test Runner: no Go project is open — the Go toolchain is only used for Go modules.');
+        return;
+      }
+      if (await goChains.select(ctx.root) && ctx.session.isActive()) {
+        // The next run uses the new toolchain: start over so every result comes from it.
+        await ctx.session.start();
+      }
+    }),
     vscode.commands.registerCommand('liveTestRunner.showOutput',         () => outputChannel.show()),
     vscode.commands.registerCommand('liveTestRunner.showLogs',           () => logChannel.show()),
     vscode.commands.registerCommand('liveTestRunner.openGuide',          () => openGuide(context.extensionUri)),
@@ -816,6 +839,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('liveTestRunner.projectRoot')) { projects.refresh(); }
       if (e.affectsConfiguration('liveTestRunner.pythonPath')) { pythons.invalidate(); }
+      if (e.affectsConfiguration('liveTestRunner.goPath') || e.affectsConfiguration('liveTestRunner.goTestArgs') || e.affectsConfiguration('go')) { goChains.invalidate(); }
       if (e.affectsConfiguration('liveTestRunner.speed') || e.affectsConfiguration('liveTestRunner.speedStrict')) { applySpeedSetting(true); }
       if (e.affectsConfiguration('liveTestRunner.ai.fixWithAI')) { resultsView.sendAiSettings(); codeLensProvider.refresh(); }
     }),

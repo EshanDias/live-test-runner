@@ -235,7 +235,11 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
     /** base test id → how many results had it (duplicate full names). */
     const seenTestIds = new Map<string, number>();
 
+    /** Results of suites themselves (Go tests with subtests): applied after their children. */
+    const suiteResults = fileResult.testCases.filter((tc) => tc.isSuite);
+
     for (const tc of fileResult.testCases) {
+      if (tc.isSuite) { continue; }
       // Build hierarchical suite nodes from ancestorTitles
       const ancestors =
         tc.ancestorTitles.length > 0 ? tc.ancestorTitles : ['(root)'];
@@ -375,6 +379,21 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
 
       touchedNodeIds.add(testNodeId);
       lastTouchedTestNodeId = testNodeId;
+    }
+
+    // A suite's own result (Go: the parent test's pass / fail and its own
+    // messages): set on the suite after its children bubbled up, so a parent
+    // that failed by itself shows failed. Never counted as a test.
+    for (const tc of suiteResults) {
+      const id = makeNodeId(filePath, tc.ancestorTitles, tc.title);
+      const node = store.getNode(id);
+      if (!node || node.type !== 'suite') { continue; } // its subtests were not part of this result
+      if (opts?.nodeId && !(id === opts.nodeId || id.startsWith(opts.nodeId + '::') || opts.nodeId.startsWith(id + '::'))) { continue; }
+      if (opts?.fullNames && !opts.fullNames.has(tc.fullName)) { continue; }
+      const status: TestStatus = tc.status === 'passed' ? 'passed' : tc.status === 'failed' ? 'failed' : 'skipped';
+      store.nodeResult(id, status, tc.duration, (tc.failureMessages ?? []).map(stripAnsi));
+      store.bubbleUpStatus(id);
+      touchedNodeIds.add(id);
     }
 
     // Store console output at the appropriate scope
