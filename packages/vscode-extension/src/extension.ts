@@ -541,21 +541,32 @@ export function activate(context: vscode.ExtensionContext) {
   const diskWatcher = vscode.workspace.createFileSystemWatcher('**/*');
   /** Watchers of folders created during this window (Linux's recursive watcher can miss their files). */
   const folderWatchers = new Map<string, fs.FSWatcher>();
-  /** Node's watcher on a folder created during the window (Linux), at most 50; only inside a test project. */
-  const watchNewFolder = (dir: string): void => {
+  /**
+   * Node's watcher on a folder created during the window and the folders in it (Linux), at most
+   * 50 folders; only inside a test project. A folder created later inside one is watched too.
+   */
+  const watchNewFolder = (dir: string, depth = 3): void => {
     if (folderWatchers.size >= 50 || folderWatchers.has(dir) || !owner(path.join(dir, 'x'))) { return; }
     try {
       const w = fs.watch(dir, (_event, name) => {
         if (!name) { return; }
-        const file = path.join(dir, name.toString());
-        try { if (!fs.statSync(file).isFile()) { return; } } catch { return; }
-        owner(file)?.discovery.fileAppeared(file);
-        externalChanges.fileChanged(file);
+        const p = path.join(dir, name.toString());
+        let st: fs.Stats;
+        try { st = fs.statSync(p); } catch { return; }
+        if (st.isDirectory()) { if (depth > 0) { watchNewFolder(p, depth - 1); } return; }
+        owner(p)?.discovery.fileAppeared(p);
+        externalChanges.fileChanged(p);
       });
       w.on('error', () => { w.close(); folderWatchers.delete(dir); });
       folderWatchers.set(dir, w);
-    } catch { /* gone, or no watcher left */ }
+    } catch { return; /* gone, or no watcher left */ }
+    if (depth > 0) {
+      let entries: fs.Dirent[] = [];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { /* gone */ }
+      for (const e of entries) { if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') { watchNewFolder(path.join(dir, e.name), depth - 1); } }
+    }
   };
+
   context.subscriptions.push({ dispose: () => { for (const w of folderWatchers.values()) { w.close(); } folderWatchers.clear(); } });
 
   /** The active editor's file and cursor line (1-based); else a hint saying what to open. */
@@ -852,7 +863,7 @@ export function activate(context: vscode.ExtensionContext) {
     diskWatcher.onDidCreate((uri) => {
       externalChanges.fileChanged(uri.fsPath);
       if (/[\\/](node_modules|\.git)([\\/]|$)/.test(uri.fsPath)) { return; }
-      let isDir = false;
+      let isDir: boolean;
       try { isDir = fs.statSync(uri.fsPath).isDirectory(); } catch { return; }
       if (isDir) {
         // A new folder: Linux's watcher can miss files written into it right after it appears
