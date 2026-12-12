@@ -248,7 +248,10 @@ export function goProjectsInFolder(folder: string, registry: FrameworkRegistry =
     for (const dir of uses) { add(dir, 'Go workspace module (go.work)'); }
   }
   add(folder, 'a Go module with tests');
-  for (const dir of nestedGoModules(folder)) { add(dir, 'a Go module with tests (nested)'); }
+  // Inside a module (or workspace) nested modules can sit deep (zapgrpc/internal/test); elsewhere a Go
+  // service sits near the top (backend/, services/api/) — a shallow search keeps big JS trees fast.
+  const deep = isGoModule(folder) || uses.length > 0;
+  for (const dir of nestedGoModules(folder, deep ? undefined : 2)) { add(dir, 'a Go module with tests (nested)'); }
   return out;
 }
 

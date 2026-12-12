@@ -42,6 +42,9 @@ export function scanGoFile(file: string): GoTestFileInfo | undefined {
   return info;
 }
 
+/** Roots where the per-test coverage hook did not compile: measured without it for the rest of the window. */
+const _noHook = new Set<string>();
+
 /** Flags of ours that the user's flags must not repeat (we set or replace them). */
 const MANAGED_FLAGS = /^--?(json|v|run|skip|list|cover|coverprofile|coverpkg|covermode|o|c|exec|overlay|bench|fuzz|count)(=|$)/;
 
@@ -177,9 +180,39 @@ export class GoRunner extends CommandRunner {
         continue;
       }
       if (/^--?tags(=|$)/.test(f)) { if (!f.includes('=')) { i++; } continue; } // joined into -tags below
+      if (/^--?ldflags(=|$)/.test(f)) { if (!f.includes('=')) { i++; } continue; } // joined with ours below (ldflagsArg)
       out.push(f);
     }
     return out;
+  }
+
+  /** The user's `-ldflags` value (the last one wins, as in Go). */
+  private userLdflags(): string | undefined {
+    const flags = goSettingsFor(this.requireProjectRoot()).testFlags ?? [];
+    let v: string | undefined;
+    for (let i = 0; i < flags.length; i++) {
+      const m = /^--?ldflags(?:=(.*))?$/.exec(flags[i]);
+      if (m) { v = m[1] ?? flags[i + 1]; }
+    }
+    return v;
+  }
+
+  /** `-ldflags=…`: the user's, plus `extra` (Go keeps only the last -ldflags, so both go in one). */
+  private ldflagsArg(extra?: string): string[] {
+    const user = this.userLdflags();
+    const value = [user, extra].filter(Boolean).join(' ');
+    return value ? [`-ldflags=${value}`] : [];
+  }
+
+  /** A coverage flag the user set in goTestArgs / go.testFlags (it overrides the project's coverage command). */
+  private userCoverFlag(name: 'coverpkg' | 'covermode'): string | undefined {
+    const flags = goSettingsFor(this.requireProjectRoot()).testFlags ?? [];
+    let v: string | undefined;
+    for (let i = 0; i < flags.length; i++) {
+      const m = new RegExp(`^--?${name}(?:=(.*))?$`).exec(flags[i]);
+      if (m) { v = m[1] ?? flags[i + 1]; }
+    }
+    return v;
   }
 
   /** `-tags=…` from the user's flags and go.buildTags (and the coverage command's own tags). */
@@ -447,36 +480,62 @@ export class GoRunner extends CommandRunner {
     const received = new Set<string>();
     const outputs: string[] = [];
     let coverage: GoLiveCoverage | undefined;
-    const setup = options.coverageDir ? goCoverageSetup(this.requireProjectRoot()) : {};
-    const traceOk = !!options.coverageDir && goSupportsTrace(goFor(this.requireProjectRoot()));
+    const root = this.requireProjectRoot();
+    const setup: GoCoverageSetup = options.coverageDir ? { ...goCoverageSetup(root) } : {};
+    // The user's own -coverpkg / -covermode (goTestArgs, go.testFlags) win over the project's command.
+    const userPkg = this.userCoverFlag('coverpkg');
+    const userMode = this.userCoverFlag('covermode');
+    if (userPkg) { setup.coverpkg = userPkg; setup.source = 'liveTestRunner.goTestArgs / go.testFlags'; }
+    if (userMode === 'set' || userMode === 'count' || userMode === 'atomic') { setup.covermode = userMode; setup.source = 'liveTestRunner.goTestArgs / go.testFlags'; }
+    let traceOk = !!options.coverageDir && goSupportsTrace(goFor(root)) && !_noHook.has(path.resolve(root));
     const profiles: string[] = [];
     const traces: { dir: string; keys: Map<string, string> }[] = [];
 
     this._stopped = false;
     for (const [n, inv] of invs.entries()) {
       if (this._stopped) { break; }
-      const extra: string[] = [];
-      const extraEnv: Record<string, string> = {};
-      if (options.parallel && options.parallel > 0) { extra.push(`-p=${options.parallel}`); }
-      if (options.coverageDir) {
-        fs.mkdirSync(options.coverageDir, { recursive: true });
-        if (setup.coverpkg) { extra.push(`-coverpkg=${setup.coverpkg}`); }
-        if (traceOk) {
-          const traceDir = path.join(options.coverageDir, `trace-${n}`);
-          const hookPkgs = await this.hookPackages(inv);
-          const { overlay, keys } = writeGoOverlay(path.join(options.coverageDir, `overlay-${n}`), hookPkgs);
-          extra.push('-cover', '-covermode=atomic', `-overlay=${overlay}`, '-ldflags=-checklinkname=0');
-          extraEnv[GO_TRACE_ENV] = traceDir;
-          traces.push({ dir: traceDir, keys });
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const extra: string[] = [];
+        const extraEnv: Record<string, string> = {};
+        const hooked = traceOk;
+        if (options.parallel && options.parallel > 0) { extra.push(`-p=${options.parallel}`); }
+        if (options.coverageDir) {
+          fs.mkdirSync(options.coverageDir, { recursive: true });
+          if (setup.coverpkg) { extra.push(`-coverpkg=${setup.coverpkg}`); }
+          if (hooked) {
+            const traceDir = path.join(options.coverageDir, `trace-${n}`);
+            const hookPkgs = await this.hookPackages(inv);
+            const { overlay, keys } = writeGoOverlay(path.join(options.coverageDir, `overlay-${n}`), hookPkgs);
+            extra.push('-cover', '-covermode=atomic', `-overlay=${overlay}`, ...this.ldflagsArg('-checklinkname=0'));
+            extraEnv[GO_TRACE_ENV] = traceDir;
+            traces.push({ dir: traceDir, keys });
+          } else {
+            const profile = path.join(options.coverageDir, `cover-${n}-${attempt}.out`);
+            extra.push(`-covermode=${setup.covermode ?? 'set'}`, `-coverprofile=${profile}`, ...this.ldflagsArg());
+            profiles.push(profile);
+          }
         } else {
-          const profile = path.join(options.coverageDir, `cover-${n}.out`);
-          extra.push(`-covermode=${setup.covermode ?? 'set'}`, `-coverprofile=${profile}`);
-          profiles.push(profile);
+          extra.push(...this.ldflagsArg());
         }
+        // A package whose build fails in our hook is not the user's error: its result is held back and the run repeated without the hook.
+        const isHookFailure = (fr: FileRunResult) => hooked && /zz_ltr_trace_hook_test\.go|ltrUserTestMain|ltrProcessCoverTestDir/.test(fr.failureMessage ?? '');
+        const r = await this.execute(inv, this.baseArgs(inv, extra, setup.tags), {
+          ...options,
+          extraEnv,
+          onFileResult: (fr) => { if (!isHookFailure(fr)) { options.onFileResult?.(fr); } },
+        });
+        const hookFailed = r.results.some(isHookFailure);
+        if (hookFailed && !this._stopped) {
+          _noHook.add(path.resolve(root));
+          traceOk = false;
+          traces.pop();
+          log.warn(`Per-test coverage could not be added to this project's test build, so covering tests are off for it this session (the tests run without it). Go said:\n${tail(r.results.map((fr) => fr.failureMessage ?? '').join('\n'), 8)}`);
+          continue;
+        }
+        for (const f of r.received) { received.add(f); }
+        if (r.output) { outputs.push(r.output); }
+        break;
       }
-      const r = await this.execute(inv, this.baseArgs(inv, extra, setup.tags), { ...options, extraEnv });
-      for (const f of r.received) { received.add(f); }
-      if (r.output) { outputs.push(r.output); }
     }
 
     let untestedProfile: string | undefined;

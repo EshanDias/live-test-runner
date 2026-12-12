@@ -179,7 +179,18 @@ export class GoBatchRunner implements IBatchRunner {
     if (countUntested) { this._counted.add(projectRoot); }
 
     const received = new Set<string>();
-    const running = new Map<string, { file: string; at: number }>();
+    /**
+     * Per test file: its tests that are running and when one last started,
+     * finished, paused or continued. A file is hung when tests run and none of
+     * that happened for the limit (a parent with many subtests keeps going).
+     */
+    const activity = new Map<string, { running: Set<string>; last?: string; at: number }>();
+    const touch = (file: string) => {
+      let a = activity.get(file);
+      if (!a) { a = { running: new Set(), at: Date.now() }; activity.set(file, a); }
+      a.at = Date.now();
+      return a;
+    };
     let timedOut: { file: string; seconds: number; test: string } | undefined;
     const live = () => generation === this._generation;
 
@@ -189,11 +200,12 @@ export class GoBatchRunner implements IBatchRunner {
     const watchdog = setInterval(() => {
       const now = Date.now();
       if (hangTimeoutMs > 0 && !timedOut) {
-        for (const [test, t] of running) {
-          if (now - t.at <= hangTimeoutMs) { continue; }
-          timedOut = { file: t.file, seconds: Math.round((now - t.at) / 1000), test };
+        for (const [file, a] of activity) {
+          if (a.running.size === 0 || now - a.at <= hangTimeoutMs) { continue; }
+          const test = a.last && a.running.has(a.last) ? a.last : [...a.running].pop()!;
+          timedOut = { file, seconds: Math.round((now - a.at) / 1000), test };
           log.warn(
-            `${batch}: ${path.basename(t.file)} has run for ${timedOut.seconds}s without finishing (test "${test}") — stopping it ` +
+            `${batch}: ${path.basename(file)} has run for ${timedOut.seconds}s without finishing (test "${test}") — stopping it ` +
             '(probably a hanging test: an infinite loop, a blocking call or a deadlock). ' +
             'The rest of the batch is retried. Change the limit with liveTestRunner.hangTimeoutSeconds.',
           );
@@ -209,7 +221,7 @@ export class GoBatchRunner implements IBatchRunner {
       }
       if (now < nextWarnAt) { return; }
       nextWarnAt = now + SLOW_BATCH_WARN_MS * 2;
-      const busy = [...running.entries()].map(([test, t]) => `${path.basename(t.file)} (${test})`);
+      const busy = [...activity.entries()].filter(([, a]) => a.running.size > 0).map(([f, a]) => `${path.basename(f)} (${a.last ?? [...a.running][0]})`);
       log.warn(
         `${batch}: no package has finished in ${Math.round((now - lastProgressAt) / 1000)}s — ${received.size}/${options.filePaths.length} file(s) done` +
         `${busy.length ? `, running ${busy.slice(0, 5).join(', ')}` : ', still building'}. Slow tests keep making progress; if this repeats for the same test, it probably hangs.`,
@@ -226,13 +238,13 @@ export class GoBatchRunner implements IBatchRunner {
         countUntested,
         parallel: totalWorkers(),
         onFileStart: (f) => { if (live()) { options.onFileStart?.(f); } },
-        onTestStart: (f, name) => { running.set(name, { file: f, at: Date.now() }); },
-        onTestEnd: (_f, name) => { running.delete(name); },
+        onTestStart: (f, name) => { const a = touch(f); a.running.add(name); a.last = name; },
+        onTestEnd: (f, name) => { touch(f).running.delete(name); },
         onFileResult: (fr: FileRunResult) => {
           if (!live()) { return; }
           const fp = fr.testFilePath;
           received.add(fp);
-          for (const k of [...running.keys()]) { if (running.get(k)!.file === fp) { running.delete(k); } }
+          activity.delete(fp);
           try {
             applyFileResult(fp, fr);
             onFileDone(fp, fr.status);

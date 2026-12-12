@@ -134,7 +134,11 @@ export class GoTestStream {
         this._on.onTestStart?.(importPath, ev.Test);
         return;
       case 'cont':
+        this._on.onTestStart?.(importPath, ev.Test);
+        return;
       case 'pause':
+        // Waiting for its turn (t.Parallel): not running for the hang limit.
+        this._on.onTestEnd?.(importPath, t);
         return;
       case 'output': {
         const raw = (ev.Output ?? '').replace(/\n$/, '');
