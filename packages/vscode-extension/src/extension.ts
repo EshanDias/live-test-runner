@@ -541,6 +541,21 @@ export function activate(context: vscode.ExtensionContext) {
   const diskWatcher = vscode.workspace.createFileSystemWatcher('**/*');
   /** Watchers of folders created during this window (Linux's recursive watcher can miss their files). */
   const folderWatchers = new Map<string, fs.FSWatcher>();
+  /** Node's watcher on a folder created during the window (Linux), at most 50; only inside a test project. */
+  const watchNewFolder = (dir: string): void => {
+    if (folderWatchers.size >= 50 || folderWatchers.has(dir) || !owner(path.join(dir, 'x'))) { return; }
+    try {
+      const w = fs.watch(dir, (_event, name) => {
+        if (!name) { return; }
+        const file = path.join(dir, name.toString());
+        try { if (!fs.statSync(file).isFile()) { return; } } catch { return; }
+        owner(file)?.discovery.fileAppeared(file);
+        externalChanges.fileChanged(file);
+      });
+      w.on('error', () => { w.close(); folderWatchers.delete(dir); });
+      folderWatchers.set(dir, w);
+    } catch { /* gone, or no watcher left */ }
+  };
   context.subscriptions.push({ dispose: () => { for (const w of folderWatchers.values()) { w.close(); } folderWatchers.clear(); } });
 
   /** The active editor's file and cursor line (1-based); else a hint saying what to open. */
@@ -836,32 +851,22 @@ export function activate(context: vscode.ExtensionContext) {
     diskWatcher.onDidChange((uri) => externalChanges.fileChanged(uri.fsPath)),
     diskWatcher.onDidCreate((uri) => {
       externalChanges.fileChanged(uri.fsPath);
-      // A new folder: Linux's watcher can miss files written into it right after it appears
-      // (a new Go package, a generator) — look inside once the writes have settled.
+      if (/[\\/](node_modules|\.git)([\\/]|$)/.test(uri.fsPath)) { return; }
       let isDir = false;
-      try { isDir = fs.statSync(uri.fsPath).isDirectory(); } catch { /* gone */ }
-      if (!isDir || /[\\/](node_modules|\.git)([\\/]|$)/.test(uri.fsPath)) { return; }
-      setTimeout(() => {
-        for (const file of filesIn(uri.fsPath, 3, 200)) {
-          owner(file)?.discovery.fileAppeared(file);
-          externalChanges.fileChanged(file);
-        }
-      }, 500);
-      // …and watch it ourselves (Node's own watcher on that folder): later edits there can go unseen as well.
-      if (folderWatchers.size < 50 && !folderWatchers.has(uri.fsPath)) {
-        try {
-          const dir = uri.fsPath;
-          const w = fs.watch(dir, (_event, name) => {
-            if (!name) { return; }
-            const file = path.join(dir, name.toString());
-            try { if (!fs.statSync(file).isFile()) { return; } } catch { return; }
+      try { isDir = fs.statSync(uri.fsPath).isDirectory(); } catch { return; }
+      if (isDir) {
+        // A new folder: Linux's watcher can miss files written into it right after it appears
+        // (a new Go package, a generator) — look inside once the writes have settled.
+        setTimeout(() => {
+          for (const file of filesIn(uri.fsPath, 3, 200)) {
             owner(file)?.discovery.fileAppeared(file);
             externalChanges.fileChanged(file);
-          });
-          w.on('error', () => { w.close(); folderWatchers.delete(dir); });
-          folderWatchers.set(dir, w);
-        } catch { /* gone, or no watcher left */ }
+          }
+        }, 500);
       }
+      // Linux: later edits in a folder created during the window can go unseen too — watch it
+      // ourselves (Node's watcher on that one folder). Not on Windows: a watched folder can't be deleted there.
+      if (process.platform === 'linux') { watchNewFolder(isDir ? uri.fsPath : path.dirname(uri.fsPath)); }
     }),
     // A deleted file (or folder) leaves the coverage totals.
     diskWatcher.onDidDelete((uri) => { if (!/[\\/](node_modules|\.git)([\\/]|$)/.test(uri.fsPath)) { owner(uri.fsPath)?.session.onFilesDeleted([uri.fsPath]); } }),
