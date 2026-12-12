@@ -540,8 +540,8 @@ export function activate(context: vscode.ExtensionContext) {
   });
   const diskWatcher = vscode.workspace.createFileSystemWatcher('**/*');
   /** Watchers of folders created during this window (Linux's recursive watcher can miss their files). */
-  const folderWatchers = new Map<string, vscode.FileSystemWatcher>();
-  context.subscriptions.push({ dispose: () => { for (const w of folderWatchers.values()) { w.dispose(); } folderWatchers.clear(); } });
+  const folderWatchers = new Map<string, fs.FSWatcher>();
+  context.subscriptions.push({ dispose: () => { for (const w of folderWatchers.values()) { w.close(); } folderWatchers.clear(); } });
 
   /** The active editor's file and cursor line (1-based); else a hint saying what to open. */
   const cursorOrHint = (what: string): { filePath: string; line: number } | undefined => {
@@ -847,13 +847,20 @@ export function activate(context: vscode.ExtensionContext) {
           externalChanges.fileChanged(file);
         }
       }, 500);
-      // …and keep an eye on it ourselves: later edits there can go unseen as well.
+      // …and watch it ourselves (Node's own watcher on that folder): later edits there can go unseen as well.
       if (folderWatchers.size < 50 && !folderWatchers.has(uri.fsPath)) {
-        const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(uri.fsPath, '**/*'));
-        const seen = (u: vscode.Uri) => { owner(u.fsPath)?.discovery.fileAppeared(u.fsPath); externalChanges.fileChanged(u.fsPath); };
-        w.onDidChange(seen);
-        w.onDidCreate(seen);
-        folderWatchers.set(uri.fsPath, w);
+        try {
+          const dir = uri.fsPath;
+          const w = fs.watch(dir, (_event, name) => {
+            if (!name) { return; }
+            const file = path.join(dir, name.toString());
+            try { if (!fs.statSync(file).isFile()) { return; } } catch { return; }
+            owner(file)?.discovery.fileAppeared(file);
+            externalChanges.fileChanged(file);
+          });
+          w.on('error', () => { w.close(); folderWatchers.delete(dir); });
+          folderWatchers.set(dir, w);
+        } catch { /* gone, or no watcher left */ }
       }
     }),
     // A deleted file (or folder) leaves the coverage totals.
