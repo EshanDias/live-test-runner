@@ -21,7 +21,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { CommandRunner, FileRunResult, GoRunner, totalWorkers } from '@live-test-runner/runner';
+import { CommandRunner, FileRunResult, GoModulePackages, GoRunner, testFilesOf, totalWorkers } from '@live-test-runner/runner';
 import { BatchRunOptions, IBatchRunner, RelatedRunOptions } from './IBatchRunner';
 import { CoverageStore, MeasuredFile } from '../coverage/CoverageStore';
 import { applyIstanbulCoverage, IstanbulFileCoverage, measuredFiles } from '../coverage/istanbulCoverage';
@@ -45,8 +45,8 @@ export class GoBatchRunner implements IBatchRunner {
   /** Roots whose untested packages were counted for coverage this session. */
   private readonly _counted = new Set<string>();
   private readonly _told = new Set<string>();
-  /** Last runner per root: its package list answers testFilesImporting synchronously. */
-  private readonly _importers = new Map<string, Map<string, string[]>>();
+  /** The last package list per root: answers testFilesImporting synchronously. */
+  private readonly _packages = new Map<string, GoModulePackages>();
 
   constructor(
     private readonly _createRunner: (rawLog: (msg: string) => void) => CommandRunner,
@@ -64,7 +64,7 @@ export class GoBatchRunner implements IBatchRunner {
     this._killed = false;
     this._counted.clear();
     this._told.clear();
-    this._importers.clear();
+    this._packages.clear();
   }
 
   async runFiles(options: BatchRunOptions): Promise<{ missing: string[] }> {
@@ -129,25 +129,14 @@ export class GoBatchRunner implements IBatchRunner {
 
   /** Test files whose package reaches the source file's package — from the last package list (nothing is run). */
   testFilesImporting(sourceFile: string, testFiles: string[], projectRoot: string): string[] {
-    const graph = this._importers.get(projectRoot);
-    const dependents = graph?.get(path.dirname(sourceFile));
-    if (!dependents) {
-      // Not known yet: warm it for the next save.
-      void this._warmImporters(projectRoot, sourceFile);
+    const pkgs = this._packages.get(projectRoot);
+    if (!pkgs) {
+      // Not listed yet: warm it for the next save.
+      void this._runner(projectRoot, () => {}).packages().then((p) => this._packages.set(projectRoot, p), () => { /* logged by the runner */ });
       return [];
     }
-    const set = new Set(dependents);
-    return testFiles.filter((t) => set.has(t));
-  }
-
-  private async _warmImporters(projectRoot: string, sourceFile: string): Promise<void> {
-    try {
-      const runner = this._runner(projectRoot, () => {});
-      const files = await runner.testFilesDependingOn(sourceFile);
-      const graph = this._importers.get(projectRoot) ?? new Map<string, string[]>();
-      graph.set(path.dirname(sourceFile), files);
-      this._importers.set(projectRoot, graph);
-    } catch { /* go list failed: logged by the runner */ }
+    const dependents = new Set(pkgs.testPackagesDependingOn(path.dirname(sourceFile)).flatMap((p) => testFilesOf(p)));
+    return testFiles.filter((t) => dependents.has(t));
   }
 
   private _runner(projectRoot: string, rawLog: (msg: string) => void): GoRunner {
@@ -279,21 +268,10 @@ export class GoBatchRunner implements IBatchRunner {
     } else {
       log.debug(`${batch}: done in ${seconds(startedAt)} — ${received.size}/${options.filePaths.length} file(s) reported`);
     }
-    // Package graph for synchronous lookups on save.
-    void this._refreshImporters(projectRoot, runner);
+    // The package list for synchronous lookups on save (the graph is worked out per saved file).
+    runner.packages().then((p) => this._packages.set(projectRoot, p), () => { /* logged by the runner */ });
     const missing = stopped ? [] : options.filePaths.filter((fp) => !received.has(fp));
     return { ran: options.filePaths.filter((fp) => received.has(fp)), missing };
-  }
-
-  private async _refreshImporters(projectRoot: string, runner: GoRunner): Promise<void> {
-    try {
-      const pkgs = await runner.packages();
-      const graph = new Map<string, string[]>();
-      for (const p of pkgs.packages) {
-        graph.set(p.Dir, pkgs.testPackagesDependingOn(p.Dir).flatMap((d) => [...(d.TestGoFiles ?? []), ...(d.XTestGoFiles ?? [])].map((f) => path.join(d.Dir, f))));
-      }
-      this._importers.set(projectRoot, graph);
-    } catch { /* keep the old one */ }
   }
 
   private async _applyCoverage(

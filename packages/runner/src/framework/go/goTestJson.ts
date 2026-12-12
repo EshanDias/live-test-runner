@@ -293,6 +293,11 @@ export function toFileResults(
   for (const f of files) { byFile.set(f, { cases: [], console: [] }); }
   const asked = new Set(files);
   const outcomes = [...pkg.tests.values()].sort((a, b) => order(a, b));
+  /** Names that have subtests (every proper `/`-prefix of a name that ran). */
+  const parents = new Set<string>();
+  for (const o of outcomes) {
+    for (let i = o.name.indexOf('/'); i > 0; i = o.name.indexOf('/', i + 1)) { parents.add(o.name.slice(0, i)); }
+  }
   for (const t of outcomes) {
     const top = t.name.split('/')[0];
     const where = locate(top);
@@ -306,7 +311,7 @@ export function toFileResults(
       ? (t.errors.length > 0 ? t.errors : t.output).map(dedent).join('\n').trim()
       : '';
     const entry = byFile.get(file)!;
-    const isSuite = outcomes.some((o) => o.name.startsWith(t.name + '/'));
+    const isSuite = parents.has(t.name);
     entry.cases.push({
       ancestorTitles: ancestors,
       title,

@@ -269,7 +269,8 @@ export class GoRunner extends CommandRunner {
   async invocations(files: string[], names?: string[], ignored: { file: string; fullName: string }[] = []): Promise<GoInvocation[]> {
     let pkgs = await this.packages();
     // A test file go list did not know (created since, or in a new folder): list again once.
-    if (files.some((f) => !pkgs.packageOf(f) || !testFilesOf(pkgs.packageOf(f)!).some((x) => samePath(x, f)))) {
+    const known = new Set(pkgs.testFiles().map(norm));
+    if (files.some((f) => !known.has(norm(f)))) {
       invalidateGoPackages(this.requireProjectRoot());
       pkgs = await this.packages();
     }
@@ -287,7 +288,8 @@ export class GoRunner extends CommandRunner {
     const ignoredDeep = ignored.filter((i) => goLevels(i.fullName).length > 1).map((i) => i.fullName);
     for (const { pkg, files: asked } of byPkg.values()) {
       const all = testFilesOf(pkg);
-      const allAsked = all.every((f) => asked.some((a) => samePath(a, f)));
+      const askedSet = new Set(asked.map(norm));
+      const allAsked = all.every((f) => askedSet.has(norm(f)));
       const hasIgnoredTop = asked.some((f) => this.topLevelNames(f).some((n) => ignoredTop.has(`${f}\0${n}`)));
       if (!names && allAsked && !hasIgnoredTop) {
         whole.pkgs.push(this.pkgArg(pkg.Dir));
@@ -391,11 +393,17 @@ export class GoRunner extends CommandRunner {
     const pkgs = await this.packages();
     const results: FileRunResult[] = [];
     const received = new Set<string>();
+    // Top-level test → asked file, per package: built once (events arrive by the hundred thousand).
+    const byPkg = new Map<string, Map<string, string>>();
     const fileOfTest = (importPath: string, name: string): string | undefined => {
-      const asked = inv.filesByPkg.get(importPath);
-      if (!asked) { return undefined; }
-      const top = name.split('/')[0];
-      return asked.find((f) => this.topLevelNames(f).includes(top)) ?? undefined;
+      let map = byPkg.get(importPath);
+      if (!map) {
+        map = new Map();
+        for (const f of inv.filesByPkg.get(importPath) ?? []) { for (const n of this.topLevelNames(f)) { if (!map.has(n)) { map.set(n, f); } } }
+        byPkg.set(importPath, map);
+      }
+      const slash = name.indexOf('/');
+      return map.get(slash < 0 ? name : name.slice(0, slash));
     };
     const onPackage = (pkg: GoPackageResult) => {
       const asked = inv.filesByPkg.get(pkg.importPath);
@@ -735,14 +743,22 @@ function linesHit(profile: ReturnType<typeof parseGoProfile>, dirOf: (importPath
   return out;
 }
 
-/** A `-json` line as the user would read it (its `Output`), or nothing for other events. */
+/**
+ * A `-json` line as the user would read it (its `Output`), for the Test
+ * Output channel — or nothing: other events, our hook's lines, and the
+ * `=== RUN` / `=== PAUSE` / `=== CONT` / `--- PASS` / `--- SKIP` frames
+ * (a big module prints hundreds of thousands; failures, real output, build
+ * errors and the package summaries stay).
+ */
 function readableLine(line: string): string | undefined {
   if (!line.startsWith('{')) { return line; }
-  try {
-    const ev = JSON.parse(line) as { Action?: string; Output?: string };
-    if ((ev.Action === 'output' || ev.Action === 'build-output') && ev.Output && !/^\[LTR:\w+\]/.test(ev.Output) && !/\.ltr(Wrap|Start|End|Emit)(\.func\d+)?\(|zz_ltr_trace_hook_test\.go:\d+/.test(ev.Output)) { return ev.Output.replace(/\n$/, ''); }
-  } catch { return line; }
-  return undefined;
+  let ev: { Action?: string; Output?: string; OutputType?: string };
+  try { ev = JSON.parse(line); } catch { return line; }
+  if ((ev.Action !== 'output' && ev.Action !== 'build-output') || !ev.Output) { return undefined; }
+  const text = ev.Output.replace(/\n$/, '');
+  if (/^\s*(=== (RUN|PAUSE|CONT|NAME)|--- (PASS|SKIP):)\s/.test(text)) { return undefined; }
+  if (/^\[LTR:\w+\]/.test(text) || /\.ltr(Wrap|Start|End|Emit)(\.func\d+)?\(|zz_ltr_trace_hook(_x)?_test\.go:\d+/.test(text)) { return undefined; }
+  return text;
 }
 
 function toRunResult(results: FileRunResult[]): RunResult {
@@ -755,6 +771,11 @@ function toRunResult(results: FileRunResult[]): RunResult {
     fileResults: results,
     errors: [],
   };
+}
+
+function norm(p: string): string {
+  const r = path.resolve(p);
+  return process.platform === 'win32' ? r.toLowerCase() : r;
 }
 
 function samePath(a: string, b: string): boolean {

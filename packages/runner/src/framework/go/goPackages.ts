@@ -147,8 +147,16 @@ export class GoModulePackages {
   }
 }
 
+const _testFiles = new WeakMap<GoPackage, string[]>();
+
+/** A package's test files (absolute), worked out once per package object. */
 export function testFilesOf(p: GoPackage): string[] {
-  return [...(p.TestGoFiles ?? []), ...(p.XTestGoFiles ?? [])].map((f) => path.join(p.Dir, f));
+  let files = _testFiles.get(p);
+  if (!files) {
+    files = [...(p.TestGoFiles ?? []), ...(p.XTestGoFiles ?? [])].map((f) => path.join(p.Dir, f));
+    _testFiles.set(p, files);
+  }
+  return files;
 }
 
 /** Lists a module's packages with `go list` (build tags from the user's flags / settings). */

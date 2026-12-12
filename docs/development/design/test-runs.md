@@ -75,9 +75,11 @@ flowchart TD
 
 ## Measuring large projects
 
-`scripts/perf-project.js --framework jest|vitest|pytest|angular` generates a synthetic project (2,500 test files, 600 sources, 32,800 tests by default); `scripts/perf-measure.js <project>` runs the e2e scenario `diag-perf` (discovery, first result, full run, parse times, memory, the window's CPU by process type, one save rerun) and times the plain framework run with and without coverage on the same project (details in the [developer guide](../developer-guide.md)). Compare the extension with the plain run *with coverage* measured at the same moment: timings in VS Code vary ±15% between runs.
+`scripts/perf-project.js --framework jest|vitest|pytest|go|angular` generates a synthetic project (2,500 test files, 600 sources, 32,800 tests by default); `scripts/perf-measure.js <project>` runs the e2e scenario `diag-perf` (discovery, first result, full run, parse times, memory, the window's CPU by process type, one save rerun) and times the plain framework run with and without coverage on the same project (details in the [developer guide](../developer-guide.md)). Compare the extension with the plain run *with coverage* measured at the same moment: timings in VS Code vary ±15% between runs.
 
 Same-moment numbers at 3.4.1 (6-core laptop): Jest ≈ plain (Sentry: 1,476 s against `jest --coverage` 1,460 s), Vitest 500 files 77 s against 56 s, Angular 2,500 files 70 s against 48 s, pytest 2,500 files one process at a time 173 s against 61 s. The remaining gaps are what the features cost: coverage per test file and the covering tests, batches that stream results and keep a crash small.
+
+Go at 3.7.0 (12-core laptop, 2,500 test files in 25 packages, 600 source packages): first result of the open file 3.4 s, full run 91 s against `go test -cover ./...` 64 s (1.43×; the extension always measures coverage, and counts the 600 untested packages at 0 as `go test -cover` does), extension host 24 s CPU, heap +61 MB. Fixed on the way: a per-batch package-graph rebuild (1.1 GB of heap, 11 s) is now worked out per saved file, and per-event file lookups are tables built once per run.
 
 ## Testing
 
