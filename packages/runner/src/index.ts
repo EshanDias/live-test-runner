@@ -63,6 +63,17 @@ export {
   splitArgs,
   addoptsRunInParallel,
 } from './framework/pytest/pytestConfig';
+export { GoRunner, GoInvocation, GoLiveOptions, GoLiveCoverage, GoLiveResult, invalidateGoPackages, scanGoFile } from './GoRunner';
+export { GoAdapter } from './framework/adapters/GoAdapter';
+export { GoInfo, GoSettings, MIN_GO, MIN_GO_TRACE, setGoSettings, goSettingsFor, goFor, setGoInfo, unsupportedGoReason, goSupportsTrace, goCandidates, findGo, probeGo, describeGo, moduleOf } from './framework/go/goToolchain';
+export { isGoModule, hasGoTestFiles, goWorkUses, nestedGoModules, isGoTestFile, goSkipsDir } from './framework/go/goModules';
+export { GoPackage, GoModulePackages, listGoPackages, parseGoList, buildTagsOf, testFilesOf, execGo } from './framework/go/goPackages';
+export { GoTestFileInfo, GoTestFunc, GoSubtest, GoMethod, GoTestKind, scanGoTestFile, goSubtestName, hasTestPrefix, tokenizeGo } from './framework/go/goTestFiles';
+export { GoEvent, GoTestStream, GoPackageResult, GoTestOutcome, goTreeOf, toFileResults } from './framework/go/goTestJson';
+export { goLevels, goTestName, goRunPattern, goSkipPattern, quoteMeta } from './framework/go/goNames';
+export { GoProfile, GoProfileBlock, GoIstanbulFile, parseGoProfile, asSetMode, goProfileToIstanbul, goFunctions } from './framework/go/goCoverProfile';
+export { GoCoverageSetup, goCoverageSetup, coverageCommands, parseCoverageFlags } from './framework/go/goCoverageSetup';
+export { GO_HOOK_FILE, GO_TRACE_ENV, goTraceHookSource, renameUserTestMain, writeGoOverlay, readGoTrace, GoTraceRecord, GoHookPackage } from './framework/go/goTraceHook';
 export { IgnoredName, jestIgnorePattern, vitestIgnorePattern, pytestIgnoreEnv } from './ignoredTests';
 export { nodeIdFor, nodeIdsFor, isTemplateName } from './framework/pytest/pytestNodeIds';
 export { LTR_PYTEST_SOURCE } from './framework/pytest/ltrPytestSource';
@@ -128,6 +139,7 @@ export {
   expandWorkspaceGlobs,
   isInside,
   pyprojectName,
+  goProjectsInFolder,
 } from './framework/projectDiscovery';
 
 // Lower-level layers — exposed for testing and advanced usage

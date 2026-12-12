@@ -15,6 +15,8 @@ export const FRAMEWORK_IDS = {
   /** Angular's unit-test builder running Vitest (`ng test`). */
   angular: 'angular',
   pytest: 'pytest',
+  /** Go modules (`go test`). */
+  go: 'go',
   unknown: 'unknown',
 } as const;
 

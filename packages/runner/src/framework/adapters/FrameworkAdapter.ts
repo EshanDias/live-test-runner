@@ -18,7 +18,7 @@ import { RunnerOptions, TestRunner } from '../../TestRunner';
  * swallow each other (a Python project inside a JS project's folder stays a
  * project of its own), and each family has its own binary rules.
  */
-export type FrameworkFamily = 'js' | 'python';
+export type FrameworkFamily = 'js' | 'python' | 'go';
 
 export interface FrameworkAdapter {
   readonly framework: FrameworkId;

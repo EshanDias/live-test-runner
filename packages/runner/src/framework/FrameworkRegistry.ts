@@ -5,6 +5,7 @@ import { JestAdapter } from './adapters/JestAdapter';
 import { VitestAdapter } from './adapters/VitestAdapter';
 import { AngularAdapter } from './adapters/AngularAdapter';
 import { PytestAdapter } from './adapters/PytestAdapter';
+import { GoAdapter } from './adapters/GoAdapter';
 
 /** Priorities of the shipped adapters — higher is checked first. */
 export const ADAPTER_PRIORITIES = {
@@ -18,6 +19,8 @@ export const ADAPTER_PRIORITIES = {
   jest: 100,
   /** pytest (Python) — only folders no JS framework claims (a JS + Python root is a later release). */
   pytest: 50,
+  /** Go modules (go.mod + _test.go) — a family of its own, never claims a JS / Python folder. */
+  go: 40,
 } as const;
 
 interface Entry { adapter: FrameworkAdapter; priority: number; seq: number }
@@ -70,6 +73,7 @@ export class FrameworkRegistry {
       .register(new AngularAdapter(), ADAPTER_PRIORITIES.angular)
       .register(new VitestAdapter(), ADAPTER_PRIORITIES.vitest)
       .register(new JestAdapter(), ADAPTER_PRIORITIES.jest)
-      .register(new PytestAdapter(), ADAPTER_PRIORITIES.pytest);
+      .register(new PytestAdapter(), ADAPTER_PRIORITIES.pytest)
+      .register(new GoAdapter(), ADAPTER_PRIORITIES.go);
   }
 }

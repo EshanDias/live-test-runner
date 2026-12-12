@@ -1,0 +1,656 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { CommandRunner, RunRequest, TestFileList } from './CommandRunner';
+import { ExecutionResult, ExecutorCommand, tail } from './execution/Executor';
+import { FrameworkAdapter } from './framework/adapters/FrameworkAdapter';
+import { FrameworkRegistry } from './framework/FrameworkRegistry';
+import { goFor, goSettingsFor, goSupportsTrace, GoInfo } from './framework/go/goToolchain';
+import { buildTagsOf, GoModulePackages, GoPackage, listGoPackages, testFilesOf } from './framework/go/goPackages';
+import { GoPackageResult, GoTestStream, toFileResults } from './framework/go/goTestJson';
+import { scanGoTestFile, GoSubtest, GoTestFileInfo } from './framework/go/goTestFiles';
+import { goRunPattern, goSkipPattern, goLevels } from './framework/go/goNames';
+import { goCoverageSetup, GoCoverageSetup } from './framework/go/goCoverageSetup';
+import { GO_TRACE_ENV, GoHookPackage, readGoTrace, writeGoOverlay } from './framework/go/goTraceHook';
+import { asSetMode, goProfileToIstanbul, GoIstanbulFile, parseGoProfile } from './framework/go/goCoverProfile';
+import { FileRunResult, RunResult } from './types';
+import { emptyRunResult } from './parsing/runResults';
+import { createLogger } from './utils/logger';
+
+const log = createLogger('GoRunner');
+
+// ── Per-root caches (shared by every GoRunner of a project) ──────────────────
+
+const _packages = new Map<string, Promise<GoModulePackages>>();
+const _scans = new Map<string, { mtimeMs: number; info: GoTestFileInfo }>();
+
+/** Forget a module's package list (a new session, go.mod saved, a test file added or removed). */
+export function invalidateGoPackages(root?: string): void {
+  if (root) { _packages.delete(path.resolve(root)); } else { _packages.clear(); }
+}
+
+/** A test file's static scan, cached by modification time. */
+export function scanGoFile(file: string): GoTestFileInfo | undefined {
+  let st: fs.Stats;
+  try { st = fs.statSync(file); } catch { return undefined; }
+  const known = _scans.get(file);
+  if (known && known.mtimeMs === st.mtimeMs) { return known.info; }
+  let info: GoTestFileInfo;
+  try { info = scanGoTestFile(fs.readFileSync(file, 'utf8')); } catch { return undefined; }
+  if (_scans.size > 20_000) { _scans.clear(); }
+  _scans.set(file, { mtimeMs: st.mtimeMs, info });
+  return info;
+}
+
+/** Flags of ours that the user's flags must not repeat (we set or replace them). */
+const MANAGED_FLAGS = /^--?(json|v|run|skip|list|cover|coverprofile|coverpkg|covermode|o|c|exec|overlay|bench|fuzz|count)(=|$)/;
+
+/** One `go test` invocation of a run. */
+export interface GoInvocation {
+  /** Package arguments (`./calc`, `.`). */
+  pkgs: string[];
+  run?: string;
+  skip?: string;
+  /** Asked test files by package import path (results for other files are dropped). */
+  filesByPkg: Map<string, string[]>;
+}
+
+export interface GoLiveOptions {
+  /** Suites / tests the user ignored, by file + stored full name. */
+  ignored?: { file: string; fullName: string }[];
+  /** Measure coverage into this folder (and per-test coverage when the toolchain allows). */
+  coverageDir?: string;
+  /** Workers (`-p`): packages built / tested at once. */
+  parallel?: number;
+  /**
+   * Also measure the packages without test files (coverage only), so their
+   * statements count at 0% as in the project's own `go test -cover ./...`.
+   * Once per session is enough.
+   */
+  countUntested?: boolean;
+  onFileStart?: (file: string) => void;
+  onFileResult?: (result: FileRunResult) => void;
+  onTestStart?: (file: string, name: string) => void;
+  onTestEnd?: (file: string, name: string) => void;
+}
+
+/** Coverage of a live run, ready for the extension's stores. */
+export interface GoLiveCoverage {
+  /** Per test file: istanbul coverage of what its tests ran (+ its package's init). */
+  perTestFile: Map<string, Record<string, GoIstanbulFile>>;
+  /** Every measured file at zero hits (what an untested file shows). */
+  zeros: Record<string, GoIstanbulFile>;
+  /** Without per-test coverage: the run's merged coverage instead of perTestFile. */
+  merged?: Record<string, GoIstanbulFile>;
+  /** Trace records (the extension's T / H lines) when per-test coverage was measured. */
+  traceLines: string[];
+  /** The project's coverage setup used, for the log. */
+  setup: GoCoverageSetup;
+}
+
+export interface GoLiveResult {
+  ran: string[];
+  missing: string[];
+  coverage?: GoLiveCoverage;
+  /** Go's own words when nothing came back (setup failure, go not found). */
+  output: string;
+}
+
+/**
+ * GoRunner — the TestRunner for Go modules.
+ *
+ *   go test -json -count=1 [-run …] [-skip …] [user flags] ./pkg …
+ *
+ * Run from the module root with the toolchain the extension found (see
+ * goToolchain.ts). Results are read from the `-json` event stream as it
+ * arrives (no plugin: Go reports structured events itself) and placed in
+ * files by the static scan of each package's test files. `-count=1`: every
+ * run really runs (Go's test cache would replay old results).
+ */
+export class GoRunner extends CommandRunner {
+  protected readonly runnerName = 'GoRunner';
+
+  constructor(command = '', logger: (msg: string) => void = () => {}, tmpDir?: string) {
+    super(command, logger, tmpDir);
+  }
+
+  protected override get processLabel(): string { return 'go'; }
+
+  /** No NODE_ENV / CI: a run must behave like the user's own `go test`. */
+  protected override get jsEnv(): boolean { return false; }
+
+  protected detectAdapter(_projectRoot: string): FrameworkAdapter {
+    const adapter = FrameworkRegistry.default().get('go');
+    if (!adapter) { throw new Error('GoRunner: the Go adapter is not registered'); }
+    return adapter;
+  }
+
+  protected buildArgs(_request: RunRequest): string[] {
+    return []; // every run builds its own command (runJson / runLive)
+  }
+
+  protected parseTestList(_result: ExecutionResult, _projectRoot: string): string[] {
+    return [];
+  }
+
+  protected coverageFile(_projectRoot: string): string {
+    return path.join(this.workDir, 'go-coverage', 'coverage-final.json');
+  }
+
+  override isTestFile(filePath: string): boolean {
+    return /_test\.go$/.test(filePath);
+  }
+
+  private info(): GoInfo {
+    const root = this.requireProjectRoot();
+    const info = goFor(root);
+    if (!info) {
+      const msg = `[Live Test Runner] No Go toolchain is known for ${root}. Install Go (https://go.dev/dl/) or set liveTestRunner.goPath.`;
+      log.error(msg);
+      throw new Error(msg);
+    }
+    return info;
+  }
+
+  private env(): Record<string, string> {
+    return { ...(goSettingsFor(this.requireProjectRoot()).env ?? {}) };
+  }
+
+  /** The user's flags (Go extension's go.testFlags, liveTestRunner.goTestArgs) minus the ones we manage. */
+  private userFlags(): string[] {
+    const s = goSettingsFor(this.requireProjectRoot());
+    const flags = s.testFlags ?? [];
+    const out: string[] = [];
+    for (let i = 0; i < flags.length; i++) {
+      const f = flags[i];
+      if (MANAGED_FLAGS.test(f)) {
+        // `-run X` (value in the next argument)
+        if (!f.includes('=') && /^--?(run|skip|coverprofile|coverpkg|covermode|o|exec|overlay|bench|fuzz|count)$/.test(f)) { i++; }
+        continue;
+      }
+      if (/^--?tags(=|$)/.test(f)) { if (!f.includes('=')) { i++; } continue; } // joined into -tags below
+      out.push(f);
+    }
+    return out;
+  }
+
+  /** `-tags=…` from the user's flags and go.buildTags (and the coverage command's own tags). */
+  private tags(extra?: string): string {
+    const s = goSettingsFor(this.requireProjectRoot());
+    return buildTagsOf([...(s.testFlags ?? []), ...(extra ? [`-tags=${extra}`] : [])], s.buildTags);
+  }
+
+  /** The module's packages (`go list`), cached per root. */
+  async packages(): Promise<GoModulePackages> {
+    const root = path.resolve(this.requireProjectRoot());
+    let p = _packages.get(root);
+    if (!p) {
+      const info = this.info();
+      p = listGoPackages(info.go, root, { tags: this.tags(), env: this.env() }).then((r) => {
+        if (r.errors.length > 0) { log.debug(`go list: ${r.errors.length} package(s) with errors — ${r.errors.slice(0, 3).join('; ')}`); }
+        return r.packages;
+      });
+      _packages.set(root, p);
+      p.catch(() => { if (_packages.get(root) === p) { _packages.delete(root); } });
+    }
+    return p;
+  }
+
+  /** Test files from `go list` (build tags and GOOS applied). */
+  override async listTestFiles(projectRoot: string): Promise<TestFileList> {
+    this.setProjectRoot(projectRoot);
+    invalidateGoPackages(projectRoot);
+    const pkgs = await this.packages();
+    const files = pkgs.testFiles();
+    log.debug(`go list: ${files.length} test file(s) in ${pkgs.packages.filter((p) => testFilesOf(p).length > 0).length} package(s)`);
+    return { files };
+  }
+
+  // ── Selection ──────────────────────────────────────────────────────────────
+
+  /** `./calc` (or `.`) for a package folder, relative to the module root. */
+  private pkgArg(dir: string): string {
+    const rel = path.relative(this.requireProjectRoot(), dir).split(path.sep).join('/');
+    return rel ? `./${rel}` : '.';
+  }
+
+  /** Top-level tests a file declares (what `go test` runs of it). */
+  private topLevelNames(file: string): string[] {
+    return (scanGoFile(file)?.tests ?? []).filter((t) => t.kind !== 'benchmark').map((t) => t.name);
+  }
+
+  /**
+   * Invocations running `files` (whole packages need no pattern; files that
+   * are part of a package get `-run` with their top-level tests). `names`:
+   * only these stored full names (one file). Ignored names: top-level ones
+   * leave the `-run` list, deeper ones become `-skip`.
+   */
+  async invocations(files: string[], names?: string[], ignored: { file: string; fullName: string }[] = []): Promise<GoInvocation[]> {
+    const pkgs = await this.packages();
+    const whole: GoInvocation = { pkgs: [], filesByPkg: new Map() };
+    const partial: { pkg: GoPackage; files: string[]; names: string[] }[] = [];
+    const byPkg = new Map<string, { pkg: GoPackage; files: string[] }>();
+    for (const f of files) {
+      const pkg = pkgs.packageOf(f);
+      if (!pkg) { log.debug(`${path.basename(f)} is in no package go list knows (build tags? a new folder?) — skipped`); continue; }
+      const entry = byPkg.get(pkg.ImportPath) ?? { pkg, files: [] };
+      entry.files.push(f);
+      byPkg.set(pkg.ImportPath, entry);
+    }
+    const ignoredTop = new Set(ignored.filter((i) => goLevels(i.fullName).length === 1).map((i) => `${i.file}\0${goLevels(i.fullName)[0]}`));
+    const ignoredDeep = ignored.filter((i) => goLevels(i.fullName).length > 1).map((i) => i.fullName);
+    for (const { pkg, files: asked } of byPkg.values()) {
+      const all = testFilesOf(pkg);
+      const allAsked = all.every((f) => asked.some((a) => samePath(a, f)));
+      const hasIgnoredTop = asked.some((f) => this.topLevelNames(f).some((n) => ignoredTop.has(`${f}\0${n}`)));
+      if (!names && allAsked && !hasIgnoredTop) {
+        whole.pkgs.push(this.pkgArg(pkg.Dir));
+        whole.filesByPkg.set(pkg.ImportPath, asked);
+        continue;
+      }
+      const selected = names ?? asked.flatMap((f) => this.topLevelNames(f).filter((n) => !ignoredTop.has(`${f}\0${n}`)));
+      if (selected.length === 0) { continue; }
+      partial.push({ pkg, files: asked, names: selected });
+    }
+    const out: GoInvocation[] = [];
+    const skip = goSkipPattern(ignoredDeep);
+    if (whole.pkgs.length > 0) { out.push({ ...whole, ...(skip ? { skip } : {}) }); }
+    if (partial.length > 0) {
+      // One pattern for every partial package: a same-named test elsewhere in them runs too; its results are dropped.
+      const run = goRunPattern(partial.flatMap((p) => p.names));
+      out.push({
+        pkgs: partial.map((p) => this.pkgArg(p.pkg.Dir)),
+        filesByPkg: new Map(partial.map((p) => [p.pkg.ImportPath, p.files])),
+        ...(run ? { run } : {}),
+        ...(skip ? { skip } : {}),
+      });
+    }
+    return out;
+  }
+
+  private baseArgs(inv: GoInvocation, extra: string[] = [], tagsExtra?: string): string[] {
+    const tags = this.tags(tagsExtra);
+    return [
+      'test', '-json', '-count=1',
+      ...(tags ? [`-tags=${tags}`] : []),
+      ...(inv.run ? ['-run', inv.run] : []),
+      ...(inv.skip ? ['-skip', inv.skip] : []),
+      ...extra,
+      ...this.userFlags(),
+      ...inv.pkgs,
+    ];
+  }
+
+  // ── Plain runs (▶ Run, scoped reruns, related) ─────────────────────────────
+
+  protected override async runJson(request: RunRequest, timeoutMs?: number): Promise<RunResult> {
+    let invs: GoInvocation[];
+    switch (request.kind) {
+      case 'files':
+        invs = await this.invocations(request.files);
+        break;
+      case 'testCase':
+        invs = await this.invocations([request.file], request.names ?? [request.testFullName]);
+        break;
+      case 'related':
+        invs = await this.relatedInvocations([request.file]);
+        break;
+      case 'full': {
+        const pkgs = await this.packages();
+        invs = await this.invocations(pkgs.testFiles());
+        break;
+      }
+      case 'list':
+        return emptyRunResult(true, []);
+    }
+    const results: FileRunResult[] = [];
+    for (const inv of invs) {
+      const r = await this.execute(inv, this.baseArgs(inv), {}, timeoutMs);
+      results.push(...r.results);
+    }
+    return toRunResult(results);
+  }
+
+  /** Runs the named tests (stored full names) of one file. */
+  runTestsByName(filePath: string, names: string[]): Promise<RunResult> {
+    return this.runJson({ kind: 'testCase', file: filePath, testFullName: names.join(' | '), names, isTestSuite: false }, this.fileTimeout);
+  }
+
+  /** Whole packages whose tests depend on the source files' packages. */
+  async relatedInvocations(sourceFiles: string[]): Promise<GoInvocation[]> {
+    const pkgs = await this.packages();
+    const files = new Set<string>();
+    for (const src of sourceFiles) {
+      for (const p of pkgs.testPackagesDependingOn(path.dirname(src))) { for (const f of testFilesOf(p)) { files.add(f); } }
+    }
+    return files.size > 0 ? this.invocations([...files]) : [];
+  }
+
+  /** The test files a source file's package reaches (its own and every importer's), by `go list` imports. */
+  async testFilesDependingOn(sourceFile: string): Promise<string[]> {
+    const pkgs = await this.packages();
+    return pkgs.testPackagesDependingOn(path.dirname(sourceFile)).flatMap((p) => testFilesOf(p));
+  }
+
+  /** Runs one invocation; results per asked file. */
+  private async execute(
+    inv: GoInvocation,
+    args: string[],
+    hooks: Partial<GoLiveOptions> & { extraEnv?: Record<string, string> },
+    timeoutMs?: number,
+  ): Promise<{ results: FileRunResult[]; received: Set<string>; output: string }> {
+    const root = this.requireProjectRoot();
+    const pkgs = await this.packages();
+    const results: FileRunResult[] = [];
+    const received = new Set<string>();
+    const fileOfTest = (importPath: string, name: string): string | undefined => {
+      const asked = inv.filesByPkg.get(importPath);
+      if (!asked) { return undefined; }
+      const top = name.split('/')[0];
+      return asked.find((f) => this.topLevelNames(f).includes(top)) ?? undefined;
+    };
+    const onPackage = (pkg: GoPackageResult) => {
+      const asked = inv.filesByPkg.get(pkg.importPath);
+      if (!asked || asked.length === 0) { return; }
+      const all = pkgs.byImportPath.get(pkg.importPath);
+      const locate = this.locator(all ? testFilesOf(all) : asked);
+      const declared = (file: string) => (scanGoFile(file)?.tests ?? []).filter((t) => t.kind !== 'benchmark' && (!inv.run || new RegExp(inv.run.split('/')[0]).test(t.name)));
+      for (const fr of toFileResults(pkg, asked, locate, (file, fullName) => this.subtestLine(file, fullName), declared)) {
+        received.add(fr.testFilePath);
+        results.push(fr);
+        hooks.onFileResult?.(fr);
+      }
+    };
+    const stream = new GoTestStream({
+      onPackage,
+      onPackageStart: (importPath) => { for (const f of inv.filesByPkg.get(importPath) ?? []) { hooks.onFileStart?.(f); } },
+      onTestStart: (importPath, name) => { const f = fileOfTest(importPath, name); if (f) { hooks.onTestStart?.(f, name); } },
+      onTestEnd: (importPath, t) => { const f = fileOfTest(importPath, t.name); if (f) { hooks.onTestEnd?.(f, t.name); } },
+    });
+    const command: ExecutorCommand = {
+      binary: this.info().go,
+      args,
+      cwd: root,
+      extraEnv: { ...this.env(), ...(hooks.extraEnv ?? {}) },
+      label: this.processLabel,
+      jsEnv: false,
+      timeoutMs,
+      onStdoutLine: (line) => {
+        stream.line(line);
+        return readableLine(line);
+      },
+    };
+    const r = await this.executor.run(command);
+    // Packages that never reported (stopped, or the binary died without a package event): what arrived counts.
+    for (const pkg of stream.finish()) {
+      if (pkg.tests.size > 0) { pkg.status = 'failed'; onPackage({ ...pkg, crash: pkg.crash ?? 'the run stopped before this package finished' }); }
+    }
+    const output = [...stream.stray, r.stderr].join('\n').trim();
+    if (received.size === 0 && output) { log.debug(`go test gave no results: ${tail(output, 10)}`); }
+    return { results, received, output };
+  }
+
+  private locator(files: string[]): (name: string) => { file: string; line?: number } | undefined {
+    const map = new Map<string, { file: string; line?: number }>();
+    for (const f of files) {
+      const info = scanGoFile(f);
+      for (const t of info?.tests ?? []) { if (!map.has(t.name)) { map.set(t.name, { file: f, line: t.line }); } }
+    }
+    return (name) => map.get(name);
+  }
+
+  /** The line of a subtest from the static scan (`TestA sub deeper`), if it is a literal `t.Run`. */
+  private subtestLine(file: string, fullName: string): number | undefined {
+    const info = scanGoFile(file);
+    const [top, ...rest] = fullName.split(' ');
+    const t = info?.tests.find((x) => x.name === top);
+    if (!t) { return undefined; }
+    let level: GoSubtest[] = t.subtests;
+    if (t.suiteType) { level = [...level, ...(info?.methods.get(t.suiteType) ?? []).map((m) => ({ name: m.name, line: m.line, children: m.subtests, dynamic: m.dynamic }))]; }
+    let line: number | undefined;
+    for (const part of rest) {
+      const hit = level.find((s) => s.name === part);
+      if (!hit) { return undefined; }
+      line = hit.line;
+      level = hit.children;
+    }
+    return line;
+  }
+
+  // ── Live session runs (the extension's batch runner) ───────────────────────
+
+  /**
+   * A session batch: results per file as each package finishes, coverage
+   * (the project's own setup), and per-test coverage when the toolchain allows.
+   */
+  async runLive(files: string[], options: GoLiveOptions = {}): Promise<GoLiveResult> {
+    const invs = await this.invocations(files, undefined, options.ignored ?? []);
+    const asked = new Set(invs.flatMap((i) => [...i.filesByPkg.values()].flat()));
+    const received = new Set<string>();
+    const outputs: string[] = [];
+    let coverage: GoLiveCoverage | undefined;
+    const setup = options.coverageDir ? goCoverageSetup(this.requireProjectRoot()) : {};
+    const traceOk = !!options.coverageDir && goSupportsTrace(goFor(this.requireProjectRoot()));
+    const profiles: string[] = [];
+    const traces: { dir: string; keys: Map<string, string> }[] = [];
+
+    for (const [n, inv] of invs.entries()) {
+      const extra: string[] = [];
+      const extraEnv: Record<string, string> = {};
+      if (options.parallel && options.parallel > 0) { extra.push(`-p=${options.parallel}`); }
+      if (options.coverageDir) {
+        fs.mkdirSync(options.coverageDir, { recursive: true });
+        if (setup.coverpkg) { extra.push(`-coverpkg=${setup.coverpkg}`); }
+        if (traceOk) {
+          const traceDir = path.join(options.coverageDir, `trace-${n}`);
+          const hookPkgs = await this.hookPackages(inv);
+          const { overlay, keys } = writeGoOverlay(path.join(options.coverageDir, `overlay-${n}`), hookPkgs);
+          extra.push('-cover', '-covermode=atomic', `-overlay=${overlay}`, '-ldflags=-checklinkname=0');
+          extraEnv[GO_TRACE_ENV] = traceDir;
+          traces.push({ dir: traceDir, keys });
+        } else {
+          const profile = path.join(options.coverageDir, `cover-${n}.out`);
+          extra.push(`-covermode=${setup.covermode ?? 'set'}`, `-coverprofile=${profile}`);
+          profiles.push(profile);
+        }
+      }
+      const r = await this.execute(inv, this.baseArgs(inv, extra, setup.tags), { ...options, extraEnv });
+      for (const f of r.received) { received.add(f); }
+      if (r.output) { outputs.push(r.output); }
+    }
+
+    let untestedProfile: string | undefined;
+    if (options.coverageDir && options.countUntested) {
+      untestedProfile = await this.measureUntested(options.coverageDir, setup);
+    }
+    if (options.coverageDir) {
+      try {
+        coverage = await this.collectCoverage({ traces, profiles, setup, files: [...asked], untestedProfile });
+      } catch (err) {
+        log.warn(`Could not read the Go coverage: ${(err as Error).message}`);
+      }
+    }
+    return {
+      ran: [...received],
+      missing: [...asked].filter((f) => !received.has(f)),
+      coverage,
+      output: outputs.join('\n'),
+    };
+  }
+
+  /**
+   * Packages without test files that count toward coverage (all of the
+   * module, or those the project's `-coverpkg` names), measured with
+   * `go test -cover` (nothing runs: their statements come back at 0).
+   */
+  private async measureUntested(dir: string, setup: GoCoverageSetup): Promise<string | undefined> {
+    const pkgs = await this.packages();
+    const root = this.requireProjectRoot();
+    const matches = coverpkgMatcher(setup.coverpkg, root, pkgs);
+    const untested = pkgs.packages.filter((p) => testFilesOf(p).length === 0 && !p.Error && ((p.GoFiles?.length ?? 0) + (p.CgoFiles?.length ?? 0)) > 0 && matches(p));
+    if (untested.length === 0) { return undefined; }
+    const profile = path.join(dir, 'untested.out');
+    const tags = this.tags(setup.tags);
+    const args = ['test', '-count=1', ...(tags ? [`-tags=${tags}`] : []), `-covermode=${setup.covermode ?? 'set'}`, `-coverprofile=${profile}`, ...untested.map((p) => this.pkgArg(p.Dir))];
+    const r = await this.executor.run({ binary: this.info().go, args, cwd: root, extraEnv: this.env(), label: this.processLabel, jsEnv: false });
+    if (!fs.existsSync(profile)) { log.debug(`Could not count the ${untested.length} untested package(s) for coverage: ${tail(r.stderr || r.stdout, 5)}`); return undefined; }
+    log.debug(`Counted ${untested.length} package(s) without tests for coverage`);
+    return profile;
+  }
+
+  /** The packages of an invocation as hook targets (their package clause, their TestMain file). */
+  private async hookPackages(inv: GoInvocation): Promise<GoHookPackage[]> {
+    const pkgs = await this.packages();
+    const out: GoHookPackage[] = [];
+    for (const importPath of inv.filesByPkg.keys()) {
+      const pkg = pkgs.byImportPath.get(importPath);
+      if (!pkg) { continue; }
+      const files = testFilesOf(pkg);
+      const withMain = files.find((f) => scanGoFile(f)?.testMain);
+      const name = withMain
+        ? scanGoFile(withMain)!.packageName
+        : (pkg.TestGoFiles?.length || pkg.GoFiles?.length || pkg.CgoFiles?.length)
+          ? pkg.Name
+          : scanGoFile(files[0])?.packageName ?? `${pkg.Name}_test`;
+      out.push({ dir: pkg.Dir, packageName: name, ...(withMain ? { testMainFile: withMain } : {}) });
+    }
+    return out;
+  }
+
+  private async collectCoverage(run: { traces: { dir: string; keys: Map<string, string> }[]; profiles: string[]; setup: GoCoverageSetup; files: string[]; untestedProfile?: string }): Promise<GoLiveCoverage> {
+    const pkgs = await this.packages();
+    const dirOf = (importPath: string) => pkgs.byImportPath.get(importPath)?.Dir;
+    const show = (text: string) => (run.setup.covermode === 'set' || !run.setup.covermode) ? asSetMode(parseGoProfile(text)) : parseGoProfile(text);
+    const perTestFile = new Map<string, Record<string, GoIstanbulFile>>();
+    const traceLines: string[] = [];
+    let zeros: Record<string, GoIstanbulFile> = {};
+    let merged: Record<string, GoIstanbulFile> | undefined;
+
+    if (run.traces.length > 0) {
+      const zeroTexts: string[] = [];
+      for (const t of run.traces) {
+        for (const { pkgDir, folder, records } of readGoTrace(t.dir, t.keys)) {
+          const pkg = pkgs.packageOf(path.join(pkgDir, 'x.go'));
+          if (!pkg) { continue; }
+          const testFiles = testFilesOf(pkg).filter((f) => run.files.some((a) => samePath(a, f)));
+          const locate = this.locator(testFilesOf(pkg));
+          const byFile = new Map<string, string[]>();
+          for (const rec of records) {
+            let text: string;
+            try { text = fs.readFileSync(path.join(folder, rec.p), 'utf8'); } catch { continue; }
+            if (rec.t === '_init') {
+              zeroTexts.push(text.replace(/ \d+$/gm, ' 0'));
+              // Package init / TestMain set-up: every test file of the package loaded it.
+              for (const f of testFiles) { (byFile.get(f) ?? byFile.set(f, []).get(f)!).push(text); }
+              const hits = linesHit(show(text), dirOf);
+              if (Object.keys(hits).length > 0) for (const f of testFiles) { traceLines.push(JSON.stringify({ type: 'H', tf: f, hk: 'file', fh: hits })); }
+              continue;
+            }
+            const where = locate(rec.t);
+            if (!where || !testFiles.some((f) => samePath(f, where.file))) { continue; }
+            (byFile.get(where.file) ?? byFile.set(where.file, []).get(where.file)!).push(text);
+            traceLines.push(JSON.stringify({ type: 'T', tf: where.file, tn: rec.t, fh: linesHit(show(text), dirOf) }));
+          }
+          for (const [file, texts] of byFile) {
+            perTestFile.set(file, goProfileToIstanbul(show(texts.join('\n')), dirOf));
+          }
+        }
+      }
+      zeros = goProfileToIstanbul(zeroed(parseGoProfile(...zeroTexts, readOr(run.untestedProfile))), dirOf);
+    } else {
+      const texts = run.profiles.map((p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } }).filter(Boolean);
+      if (texts.length > 0) {
+        const profile = parseGoProfile(...texts);
+        merged = goProfileToIstanbul(profile, dirOf);
+        zeros = goProfileToIstanbul(zeroed(parseGoProfile(...texts, readOr(run.untestedProfile))), dirOf);
+      } else if (run.untestedProfile) {
+        zeros = goProfileToIstanbul(zeroed(parseGoProfile(readOr(run.untestedProfile))), dirOf);
+      }
+    }
+    return { perTestFile, zeros, merged, traceLines, setup: run.setup };
+  }
+
+  /** `-run` args for a debug launch (Delve passes them to the test binary as `-test.run`). */
+  debugRunPattern(names: string[] | undefined): string | undefined {
+    return names && names.length > 0 ? goRunPattern(names) : undefined;
+  }
+
+  /** Top-level tests of a file as a `-run` pattern (debugging one file of a package). */
+  fileRunPattern(file: string): string | undefined {
+    const names = this.topLevelNames(file);
+    return names.length > 0 ? goRunPattern(names) : undefined;
+  }
+}
+
+/** Every block at 0 (what a file shows before a test reaches it). */
+function zeroed(profile: ReturnType<typeof parseGoProfile>): ReturnType<typeof parseGoProfile> {
+  return { mode: 'set', files: new Map([...profile.files].map(([f, b]) => [f, b.map((x) => ({ ...x, count: 0 }))])) };
+}
+
+function readOr(file: string | undefined): string {
+  if (!file) { return ''; }
+  try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
+}
+
+/**
+ * Whether a package counts for `-coverpkg` (comma-separated patterns:
+ * `./...`, `./x/...`, import paths, `all`). No `-coverpkg`: every package
+ * of the module (Go ≥ 1.22 reports untested packages at 0% with `-cover`).
+ */
+function coverpkgMatcher(coverpkg: string | undefined, root: string, pkgs: GoModulePackages): (p: GoPackage) => boolean {
+  if (!coverpkg) { return () => true; }
+  const tests = coverpkg.split(',').map((s) => s.trim()).filter(Boolean).map((pat) => {
+    if (pat === 'all' || pat === '...') { return () => true; }
+    const rec = pat.endsWith('/...');
+    const base = rec ? pat.slice(0, -4) : pat;
+    if (base === '.' || base.startsWith('./') || base.startsWith('../')) {
+      const dir = path.resolve(root, base);
+      return (p: GoPackage) => rec ? (p.Dir === dir || p.Dir.startsWith(dir + path.sep)) : p.Dir === dir;
+    }
+    return (p: GoPackage) => rec ? (p.ImportPath === base || p.ImportPath.startsWith(base + '/')) : p.ImportPath === base;
+  });
+  void pkgs;
+  return (p) => tests.some((t) => t(p));
+}
+
+/** Source lines (1-based) each block with hits covers, per absolute file. */
+function linesHit(profile: ReturnType<typeof parseGoProfile>, dirOf: (importPath: string) => string | undefined): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const [name, blocks] of profile.files) {
+    const slash = name.lastIndexOf('/');
+    const dir = slash > 0 ? dirOf(name.slice(0, slash)) : undefined;
+    if (!dir) { continue; }
+    const lines = new Set<number>();
+    for (const b of blocks) {
+      if (b.count <= 0) { continue; }
+      for (let l = b.startLine; l <= b.endLine; l++) { lines.add(l); }
+    }
+    if (lines.size > 0) { out[path.join(dir, name.slice(slash + 1))] = [...lines].sort((a, b) => a - b); }
+  }
+  return out;
+}
+
+/** A `-json` line as the user would read it (its `Output`), or nothing for other events. */
+function readableLine(line: string): string | undefined {
+  if (!line.startsWith('{')) { return line; }
+  try {
+    const ev = JSON.parse(line) as { Action?: string; Output?: string };
+    if ((ev.Action === 'output' || ev.Action === 'build-output') && ev.Output) { return ev.Output.replace(/\n$/, ''); }
+  } catch { return line; }
+  return undefined;
+}
+
+function toRunResult(results: FileRunResult[]): RunResult {
+  const cases = results.flatMap((r) => r.testCases);
+  return {
+    passed: results.every((r) => r.status === 'passed'),
+    numPassedTests: cases.filter((c) => c.status === 'passed').length,
+    numFailedTests: cases.filter((c) => c.status === 'failed').length,
+    numPendingTests: cases.filter((c) => c.status === 'skipped' || c.status === 'pending').length,
+    fileResults: results,
+    errors: [],
+  };
+}
+
+function samePath(a: string, b: string): boolean {
+  return process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
+}

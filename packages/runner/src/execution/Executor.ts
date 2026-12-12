@@ -50,6 +50,12 @@ export interface ExecutorCommand {
    * and a run must behave like the user's own terminal run.
    */
   jsEnv?: boolean;
+  /**
+   * Each stdout line as it arrives (Go's `-json` events), instead of keeping
+   * stdout: the result's `stdout` stays empty. Returns the text to show in
+   * the Test Output channel for that line (undefined: nothing).
+   */
+  onStdoutLine?: (line: string) => string | undefined;
 }
 
 /**
@@ -252,7 +258,7 @@ export class Executor {
     const inv = this.buildInvocation(command.binary, command.args);
     this.kill();
 
-    return this.spawn(inv, command.cwd, command.extraEnv, false, command.timeoutMs, command.label, command.jsEnv ?? true);
+    return this.spawn(inv, command.cwd, command.extraEnv, false, command.timeoutMs, command.label, command.jsEnv ?? true, command.onStdoutLine);
   }
 
   /** Ends the running Jest process and everything it started (workers, shells). */
@@ -295,6 +301,7 @@ export class Executor {
     timeoutMs = 0,
     label = 'jest',
     jsEnv = true,
+    onStdoutLine?: (line: string) => string | undefined,
   ): Promise<ExecutionResult> {
     return new Promise((resolve) => {
       const tag = `${label}#${++Executor._seq}`;
@@ -336,7 +343,13 @@ export class Executor {
       let stderrEnded = !child.stderr;
       let resolved = false;
 
-      const outLines = forwardStdout ? new LineSplitter(raw) : undefined;
+      const outLines = onStdoutLine
+        ? new LineSplitter((line) => {
+            let shown: string | undefined;
+            try { shown = onStdoutLine(line); } catch (err) { log.debug(`${tag}: stdout line handler failed: ${(err as Error).message}`); }
+            if (shown !== undefined) { for (const l of shown.split('\n')) { raw(l); } }
+          })
+        : forwardStdout ? new LineSplitter(raw) : undefined;
       const errLines = new LineSplitter((line) => {
         const m = CHILD_LOG_RE.exec(line);
         if (m) {
@@ -369,7 +382,7 @@ export class Executor {
         resolve({ passed: exitCode === 0, stdout, stderr });
       };
 
-      child.stdout?.on('data', (d: string) => { stdout += d; outLines?.push(d); });
+      child.stdout?.on('data', (d: string) => { if (!onStdoutLine) { stdout += d; } outLines?.push(d); });
       child.stdout?.on('end', () => { outLines?.flush(); stdoutEnded = true; maybeResolve(); });
 
       child.stderr?.on('data', (d: string) => errLines.push(d));
@@ -383,6 +396,8 @@ export class Executor {
         const hint = !enoent ? ''
           : label === 'pytest'
             ? ` — the Python interpreter was not found. Run "Live Test Runner: Select Python Interpreter", or set liveTestRunner.pythonPath.`
+            : label === 'go'
+              ? ' — the Go toolchain was not found. Install Go (https://go.dev/dl/), or set liveTestRunner.goPath.'
             : ` — the ${label === 'jest' ? 'Jest' : label} binary was not found. Run npm install, or set liveTestRunner.${label}Command.`;
         log.error(`${tag} could not start "${binary}" (cwd ${cwd})${hint}`, err);
         resolved = true;
