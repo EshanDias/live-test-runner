@@ -3,7 +3,7 @@ import * as path from 'path';
 import { totalmem } from 'os';
 import * as vscode from 'vscode';
 import { TestSession } from '@live-test-runner/core';
-import { FrameworkDetector, LTR_BASE_TMP_DIR, registerProjectRoot, fromRunnerPath, memoryLow, availableMemory, maxBatchSlots, workersNow, workersPerBatch, machineBusyCores, machineLoad, largestTestProcessMemory } from '@live-test-runner/runner';
+import { IgnoredName, FrameworkDetector, LTR_BASE_TMP_DIR, registerProjectRoot, fromRunnerPath, memoryLow, availableMemory, maxBatchSlots, workersNow, workersPerBatch, machineBusyCores, machineLoad, largestTestProcessMemory } from '@live-test-runner/runner';
 import { ResultStore } from '../store/ResultStore';
 import { ExecutionTraceStore } from '../store/ExecutionTraceStore';
 import { SelectionState } from '../store/SelectionState';
@@ -22,6 +22,7 @@ import { CoverageStore } from '../coverage/CoverageStore';
 import { SourceCounter } from '../coverage/SourceCounter';
 import { coverageScopeOf } from '../coverage/coverageScope';
 import { logger } from '../utils/logger';
+import { nameToPattern } from '../utils/testNames';
 
 const log = logger.scope('Session');
 
@@ -387,7 +388,7 @@ export class SessionManager {
       this._session = undefined;
     }
     // Nothing may keep spinning after Stop.
-    const touched = this._store.resetRunning();
+    const touched = [...new Set([...this._store.resetRunning(), ...this._store.clearIgnored()])];
     this._activeRuns = 0;
     this._foregroundRuns = 0;
     this._fullSuiteStartedAt = undefined;
@@ -493,9 +494,71 @@ export class SessionManager {
 
     const run = this._beginRun(`file ${path.basename(args.fileId)}`);
     try {
-      await this._runFiles([args.fileId], projectRoot, this._token);
+      // An explicit ▶ Run: an ignored file runs too (the tests ignored in it stay left out).
+      await this._runFiles([args.fileId], projectRoot, this._token, { explicit: true });
     } finally {
       this._endRun(run, [args.fileId]);
+    }
+  }
+
+  // ── Ignored tests (until Stop) ─────────────────────────────────────────────
+
+  /**
+   * Ignores (or un-ignores) files, suites and tests until Stop: Start and
+   * on-save reruns leave them out; an explicit ▶ Run still runs them.
+   * Un-ignored ones run again at once while the session is on.
+   */
+  async setIgnored(ids: string[], on: boolean): Promise<void> {
+    const touched = this._store.setIgnored(ids, on);
+    if (touched.length === 0) { return; }
+    this._ignoresChanged(touched);
+    const { files, tests } = this._store.ignoredCounts();
+    log.info(`${on ? 'Ignored' : 'Un-ignored'} ${ids.length} item(s) until Stop — now ignored: ${files} file(s), ${tests} test(s)`);
+    if (!on) { await this._runUnignored(touched); }
+  }
+
+  /** Un-ignores everything (the panel's "Un-ignore all"); the un-ignored tests run again while the session is on. */
+  async clearIgnored(): Promise<void> {
+    const touched = this._store.clearIgnored();
+    if (touched.length === 0) { return; }
+    this._ignoresChanged(touched);
+    log.info('Un-ignored every test');
+    await this._runUnignored(touched);
+  }
+
+  /**
+   * "Run only these": ignores everything but `ids` (files, suites, tests)
+   * until Stop, then runs them — with or without a session (an explicit click).
+   */
+  async runOnly(ids: string[]): Promise<void> {
+    const projectRoot = this._getProjectRoot();
+    if (!projectRoot) { return; }
+    const touched = this._store.ignoreAllExcept(ids);
+    if (touched.length === 0) { return; }
+    this._ignoresChanged(touched);
+    const files = touched.filter((fp) => !this._store.isFileIgnored(fp) && this._isRunnable(fp));
+    const { tests } = this._store.ignoredCounts();
+    log.info(`Run only ${ids.length} selected item(s): ${tests} other test(s) ignored until Stop`);
+    if (files.length === 0) { return; }
+    const run = this._beginRun(`only the ${ids.length} selected item(s)`);
+    try {
+      await this._runFiles(files, projectRoot, this._token);
+    } finally {
+      this._endRun(run, files);
+    }
+  }
+
+  /** Tests just un-ignored have no result: in a session they run now (the files that hold them, ignores applied). */
+  private async _runUnignored(files: string[]): Promise<void> {
+    const projectRoot = this._getProjectRoot();
+    if (!projectRoot || !this.isActive()) { return; }
+    const run = files.filter((fp) => !this._store.isFileIgnored(fp) && this._isRunnable(fp));
+    if (run.length === 0) { return; }
+    const handle = this._beginRun(`${run.length} un-ignored file(s)`);
+    try {
+      await this._runFiles(run, projectRoot, this._token);
+    } finally {
+      this._endRun(handle, run);
     }
   }
 
@@ -514,7 +577,7 @@ export class SessionManager {
     if (files.length === 0) { return []; }
     const run = this._beginRun(label);
     try {
-      await this._runFiles(files, projectRoot, this._token, { cancelled });
+      await this._runFiles(files, projectRoot, this._token, { cancelled, explicit: true });
     } finally {
       this._endRun(run, files);
     }
@@ -1061,16 +1124,19 @@ export class SessionManager {
         return this._runRelatedBatch(batchRunner.runRelated.bind(batchRunner), sourceFilePath, projectRoot, token, owns);
       }
       this._addPlanned(1);
+      // An ignored file the related run starts gets no result.
+      const ownsHere = this._store.hasIgnored() ? (fp: string) => (!owns || owns(fp)) && !this._store.isFileIgnored(fp) : owns;
       const affectedPaths = await services.adapter.runRelatedTests(
         this._store,
         sourceFilePath,
         projectRoot,
         (msg) => this._outputChannel.appendLine(msg),
-        owns,
+        ownsHere,
       );
       this._fileFinished('passed');
       if (token !== this._token) { return affectedPaths; }
       for (const fp of affectedPaths) {
+        this._store.applyIgnored(fp);
         this._notify('onFileResult', fp);
         this._refreshScopedLogs(fp);
       }
@@ -1217,7 +1283,8 @@ export class SessionManager {
     owns?: (filePath: string) => boolean,
   ): Promise<string[]> {
     const live = () => token === this._token;
-    const mine = (fp: string) => !owns || owns(fp);
+    // The framework picks the related files itself: an ignored file it starts gets no result here.
+    const mine = (fp: string) => (!owns || owns(fp)) && !this._store.isFileIgnored(fp);
     const rawLog = (msg: string) => this._outputChannel.appendLine(msg);
     const hangTimeoutMs = 1000 * (vscode.workspace.getConfiguration('liveTestRunner').get<number>('hangTimeoutSeconds') ?? 300);
     const planned = new Set<string>();
@@ -1252,6 +1319,8 @@ export class SessionManager {
           if (!mine(fp)) { return; }
           if (this._store.getFile(fp)?.status !== 'running') { this._store.markFileRunning(fp); }
           this._adapterFor(fp).applyFileResult(this._store, fp, fr);
+          // A related run has no name filter (it could leave out a same-named test elsewhere): ignored tests show as ignored again.
+          this._store.applyIgnored(fp);
         },
         onFileDone,
         onFileStart: markRunning,
@@ -1299,6 +1368,16 @@ export class SessionManager {
       maxBatchSlots(),
       ...cases.map((c) => maxParallelOf(this._services.servicesFor(c.filePath), projectRoot) ?? Number.MAX_SAFE_INTEGER),
     ));
+
+    // Ignored tests (and the tests of ignored files) are left out of a save's rerun.
+    if (this._store.hasIgnored()) {
+      cases = cases.filter((c) => {
+        if (this._store.isFileIgnored(c.filePath)) { return false; }
+        const node = this._store.findNodeByFullName(c.filePath, c.fullName);
+        return !node || !this._store.isIgnored(node.id);
+      });
+      if (cases.length === 0) { return; }
+    }
 
     // Group by file — one Jest invocation per file with combined pattern
     const byFile = new Map<string, string[]>();
@@ -1502,10 +1581,20 @@ export class SessionManager {
     filePaths: string[],
     projectRoot: string,
     token: number,
-    /** openFirst (the full run): the test files on screen run first, in batches of their own. */
-    opts: { openFirst?: boolean; cancelled?: () => boolean; slots?: BatchSlots } = {},
+    /**
+     * openFirst (the full run): the test files on screen run first, in batches of their own.
+     * explicit (▶ Run, an assistant's run of named files): ignored files run too.
+     */
+    opts: { openFirst?: boolean; cancelled?: () => boolean; slots?: BatchSlots; explicit?: boolean } = {},
   ): Promise<void> {
     const CONCURRENCY = maxBatchSlots();
+    if (!opts.explicit && this._store.hasIgnored()) {
+      const left = filePaths.filter((fp) => this._store.isFileIgnored(fp));
+      if (left.length > 0) {
+        log.debug(`Not running ${describeFiles(left)}: ignored until Stop`);
+        filePaths = filePaths.filter((fp) => !this._store.isFileIgnored(fp));
+      }
+    }
     const totalFiles  = filePaths.length;
     if (totalFiles === 0 || token !== this._token) { return; }
 
@@ -1560,6 +1649,8 @@ export class SessionManager {
           this._store.fileResult(fp, 'failed');
         }
       }
+      // A plain run cannot leave ignored tests out: they show as ignored again.
+      this._store.applyIgnored(fp);
       // A plain run measures no coverage: the Coverage tab says so.
       this._coverageStore.markUnmeasured(fp);
       onFileDone(fp, status);
@@ -1598,6 +1689,7 @@ export class SessionManager {
           },
           hangTimeoutMs,
           log: rawLog,
+          ignored: batch.flatMap((fp) => this._ignoredNamesIn(fp)),
         });
         missing = r.missing;
         retry = r.retry;
@@ -1657,7 +1749,12 @@ export class SessionManager {
     // Build batch queue up-front and drain it with CONCURRENCY workers. In a
     // mixed project each batch holds one framework's files.
     const byFramework = new Map<FrameworkServices, string[]>();
+    // A file with ignored suites / tests runs in a batch of its own: a name pattern
+    // covers every file of its batch, and must not leave out a same-named test elsewhere.
+    const isolated = filePaths.filter((fp) => this._ignoredNamesIn(fp).length > 0);
+    const alone = new Set(isolated);
     for (const fp of filePaths) {
+      if (alone.has(fp)) { continue; }
       const s = this._services.servicesFor(fp);
       const list = byFramework.get(s);
       if (list) { list.push(fp); } else { byFramework.set(s, [fp]); }
@@ -1672,6 +1769,10 @@ export class SessionManager {
     const sizeOf = new Map([...byFramework].map(([s, files]) => [s,
       batchSize(files.length, Math.min(CONCURRENCY, maxParallelOf(s, projectRoot) ?? CONCURRENCY, this._processesThatFit(s)), s.batchPolicy?.maxFilesPerBatch)]));
     const batchQueue = buildBatchQueue(byFramework, (s) => sizeOf.get(s)!, onScreen);
+    for (const fp of isolated) {
+      const q = { batch: [fp], services: this._services.servicesFor(fp) };
+      if (onScreen.has(runnableKey(fp))) { batchQueue.unshift(q); } else { batchQueue.push(q); }
+    }
     const first = batchQueue.filter((q) => q.batch.every((f) => onScreen.has(runnableKey(f))));
     if (first.length > 0) {
       log.debug(`Running the ${first.reduce((n, q) => n + q.batch.length, 0)} test file(s) open in the editor first`);
@@ -1775,13 +1876,26 @@ export class SessionManager {
       totalDuration,
       sessionActive: this.isActive(),
     });
+    this._showSummary();
+    this._discovery.pruneGhostFiles();
+  }
+
+  /** The status bar's pass / fail counts (and what is ignored until Stop). */
+  private _showSummary(): void {
+    const summary = this._store.getSummary();
     const split = this._services.isMixed() ? this._frameworkSplit() : '';
+    const { tests: ignored } = this._store.ignoredCounts();
     this._updateStatusBar(
       (summary.failed > 0
         ? `❌ ${summary.failed} failed, ${summary.passed} passed`
-        : `✅ ${summary.passed} passed`) + split,
+        : `✅ ${summary.passed} passed`) + (ignored > 0 ? ` · ${ignored} ignored` : '') + split,
     );
-    this._discovery.pruneGhostFiles();
+  }
+
+  /** After an ignore changed the counts: the status bar follows when no run is in flight (a run updates it as it ends). */
+  private _ignoresChanged(touched: string[]): void {
+    for (const fp of touched) { this._notify('onFileResult', fp); }
+    if (this._activeRuns === 0 && (this.isActive() || this._store.getSummary().passed + this._store.getSummary().failed > 0)) { this._showSummary(); }
   }
 
   /** Mixed projects: " · Jest 12 · Vitest 8" — tests per framework (files not run excluded). */
@@ -1964,6 +2078,16 @@ export class SessionManager {
       if (await s.isConfigFile(filePath, projectRoot)) { return s; }
     }
     return undefined;
+  }
+
+  /** The suites and tests ignored by name in a file, for the batch runner's name filter. */
+  private _ignoredNamesIn(filePath: string): IgnoredName[] {
+    return this._store.ignoredNodesIn(filePath).map((n) => ({
+      file: filePath,
+      fullName: n.fullName,
+      pattern: nameToPattern(n.fullName),
+      isSuite: n.type === 'suite',
+    }));
   }
 
   private _isRunnable(filePath: string): boolean {

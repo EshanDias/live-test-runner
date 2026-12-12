@@ -154,6 +154,8 @@ export class VitestRunner extends CommandRunner {
        * the files no test loaded (what a full run adds) to this file.
        */
       untestedFile?: string;
+      /** Leaves the user's ignored tests out (vitestIgnorePattern; a batch of one file). */
+      ignorePattern?: string;
     } = {},
   ): Promise<{ command: ExecutorCommand; eventsFile: string; resultFile: string; coverageFile?: string; perTestFileDir?: string }> {
     // `related`: Vitest finds the test files that import this source file (`vitest related <src> --run`); `files` is ignored.
@@ -163,6 +165,7 @@ export class VitestRunner extends CommandRunner {
     const env = this.runEnv(request) ?? {};
     const args = [...await this.commandArgs(request, options.config), ...this.requireAdapter().outputFileArg(resultFile)];
     if (options.typecheckOnly) { args.push('--typecheck.only'); }
+    if (options.ignorePattern) { args.push(...this.nameFilterArgs(options.ignorePattern)); }
     const coverage = options.coverageDir ? await this.coverageArgs(root, options.coverageDir) : undefined;
     let perTestFileDir: string | undefined;
     if (coverage) {
@@ -197,6 +200,11 @@ export class VitestRunner extends CommandRunner {
    * install). Written even when tests fail; below Vitest 4, only files the
    * tests loaded (`all` would instrument the whole project).
    */
+  /** The flags that run only the tests whose names match `pattern` (Angular's builder: --filter). */
+  protected nameFilterArgs(pattern: string): string[] {
+    return ['-t', pattern];
+  }
+
   /** The flags that make Vitest use the wrapper provider (Angular: its runner config reads the environment instead). */
   protected perTestFileProviderArgs(module: string): string[] {
     return ['--coverage.provider=custom', `--coverage.customProviderModule=${module}`];

@@ -519,6 +519,7 @@ Everything cached lives outside the project: the user cache folder (`<folder>-<h
 2. **On save** — debounced (default 300ms); classifies file as test or source; for source files calls `CoverageStore.markFileStale()` then `_runAffectedBySourceFile()` (the execution trace, else the framework's related run)
    - **Changed on disk** — `extension.ts` watches `**/*`; `session/ExternalChanges.ts` drops the editor's own saves (`onWillSave` / `onDidSave`, 2 s), dirty documents, `node_modules` and `.git`, batches events for 500 ms and hands each project its files (`onFilesChangedOnDisk`). Same path as a save (`onFileChanged`); more than 20 files restart the session; changes during a run are queued (`_diskQueue`) and rerun when the last run ends (`_runQueuedDiskChanges`) — a file that changed again during its own queued rerun is not queued again (`_lastDiskRerun`, a test writing it would loop).
 3. **Stop Testing** — kills child processes, clears decorations, calls `CoverageStore.clear()`, disables on-save
+4. **Ignored tests** — batch and on-save runs leave out what the user ignored (`ResultStore`, until Stop): ignored files are dropped, a file with ignored suites/tests runs in a batch of its own with the framework's exclusion filter (`BatchRunOptions.ignored` → runner `jestIgnorePattern` / `vitestIgnorePattern` / `pytestIgnoreEnv`), and `applyIgnored` marks them skipped. Related runs pass no filter; their ignored results are reset. Explicit ▶ Run / ▷ Debug / rerun run an ignored item anyway. See [ignoring tests](design/ignoring-tests.md).
 
 After each file batch, `JestBatchRunner` parses the light-trace JSONL (updates `ExecutionTraceStore`) and then parses the coverage counters JSONL (promotes `CoverageStore` entries from `'counted'` to `'measured'`). Both happen in the same post-Jest-exit phase — no extra process or phase needed.
 
@@ -733,6 +734,9 @@ Copilot, Cursor and terminal agents (Claude Code, Codex, Gemini CLI…) read res
 | `timeline-rerun` | ExplorerView → extension | User clicked Re-run in the timeline sidebar |
 | `projects` | Extension → ExplorerView | Project list + live state for the switcher row (also in `init`) |
 | `select-project` | ExplorerView → extension | User picked a project in the switcher (`liveTestRunner.selectProject`) |
+| `ignore` | ExplorerView → extension | Ignore / un-ignore rows: `{ ids, on }` (`liveTestRunner.ignoreTests`) |
+| `run-only` | ExplorerView → extension | Run only these: ignore everything else, run the picked rows (`liveTestRunner.runOnly`) |
+| `unignore-all` | ExplorerView → extension | Clear all ignores (`liveTestRunner.unignoreAll`) |
 
 `scope-logs` and `scope-changed` are always sent as separate messages.
 

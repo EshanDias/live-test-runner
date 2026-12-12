@@ -56,6 +56,7 @@ Running the whole test suite after every change is slow, so people run it rarely
 - **A test that only reads a file** (for example a JSON fixture loaded with `fs`) is not linked to it, because no line of code in it runs. Saving that file reruns nothing. Save the test file instead.
 - **Angular** has no execution trace yet: a save reruns the test files that import the saved file (relative imports, followed through other files), and a template (`templateUrl`) reruns its component's tests. A file imported only through a path alias reruns every test of its project.
 - Jest and Vitest rerun a single test by a name pattern, so tests whose names overlap can run together. pytest reruns by exact test id.
+- **Ignored tests** are left out of on-save reruns until you un-ignore them or click Stop. See [Ignoring tests](ignoring-tests.md).
 
 ## Related
 

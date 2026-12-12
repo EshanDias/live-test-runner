@@ -19,3 +19,4 @@ overrides:
   'browserslist@<4.28.7': '^4.28.7'
   'baseline-browser-mapping@<2.11.0': '^2.11.0'
   '@babel/core@>=7.0.0 <7.29.6': '^7.29.6'
+  'cross-spawn@>=7.0.0 <7.1.1': '^7.1.1'

@@ -15,6 +15,7 @@ A VS Code extension for **Jest** (including Create React App), **Vitest** and **
 
 - **Reruns on save** — only the tests that ran the code you changed (from an execution trace), not whole files.
 - **Test tree before you run anything** — every file, suite and test, with `▶ Run` / `▷ Debug` above each one.
+- **Ignore tests until Stop** — ⊘ keeps a slow or broken test, suite or file out of Start and saves, with nothing changed in your project; pick several and **▶ Run only these**.
 - **Failures on the failing line** — the reason after the line, the full message and a side-by-side diff in the hover; **Update snapshot** for a changed snapshot (Jest, Vitest, Angular; asks first).
 - **Results panel** — test list, per-test console output, failures with the diff and location, and **Copy for AI** (the failure plus the test's code, clipboard only).
 - **AI assistants use it** — Copilot, Cursor, Claude Code, Codex and Gemini CLI read failures, output and coverage and rerun what their change affects through `LTR_` tools (no setup for Copilot and Cursor, one command for terminal agents); **✨ Fix with AI** on any failure. No AI service called, no port opened.

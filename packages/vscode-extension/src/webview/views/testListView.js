@@ -102,6 +102,7 @@
         <option value="failed">Failed</option>
         <option value="running" id="statusFilterRunning" hidden>Running</option>
         <option value="pending">Not Run</option>
+        <option value="ignored" id="statusFilterIgnored" hidden>Ignored</option>
       </select>
     </div>
 
@@ -110,10 +111,20 @@
       <span class="list-toolbar-label" id="listCount"></span>
       <div class="list-toolbar-actions">
         <button class="toolbar-icon-btn" id="btnFailuresOnly" title="Show failures only" data-active="false">✗</button>
+        <button class="toolbar-icon-btn hidden" id="btnUnignoreAll" title="Un-ignore all tests">⊘</button>
         <button class="toolbar-icon-btn" id="btnCollapseAll"  title="Collapse all">⊟</button>
         <button class="toolbar-icon-btn" id="btnExpandAll"    title="Expand all">⊞</button>
         <button class="toolbar-icon-btn" id="btnFolderView"   title="Toggle folder view" data-active="false">⊿</button>
       </div>
+    </div>
+
+    <!-- Several rows picked (Cmd/Ctrl-click, Shift-click) -->
+    <div class="multi-bar hidden" id="multiBar" role="toolbar" aria-label="Selected tests">
+      <span class="multi-bar-text" id="multiText"></span>
+      <button class="bar-btn" id="btnMultiIgnore" title="Ignore the selected tests until Stop">⊘ Ignore</button>
+      <button class="bar-btn" id="btnMultiUnignore" title="Un-ignore the selected tests">Un-ignore</button>
+      <button class="bar-btn" id="btnMultiRunOnly" title="Ignore everything else until Stop and run the selected tests">▶ Run only these</button>
+      <button class="bar-btn ghost" id="btnMultiClear" title="Clear the selection" aria-label="Clear the selection">✕</button>
     </div>
 
     <!-- Empty state -->
@@ -334,6 +345,31 @@
     if (!visible && _statusFilter === 'running') { _applyStatusFilter('all'); }
   }
 
+  /** "Un-ignore all" in the list toolbar and the "Ignored" filter: shown while anything is ignored (until Stop). */
+  function _updateIgnoreBar() {
+    const btn = _q('btnUnignoreAll');
+    if (!btn || !_list) { return; }
+    const { files, tests } = _list.ignoredCounts();
+    const any = files > 0 || tests > 0;
+    btn.classList.toggle('hidden', !any);
+    const opt = _q('statusFilterIgnored');
+    if (opt) { opt.hidden = !any; }
+    if (!any) {
+      if (_statusFilter === 'ignored') { _applyStatusFilter('all'); }
+      return;
+    }
+    const what = tests > 0 ? `${tests} test${tests === 1 ? '' : 's'}` : `${files} file${files === 1 ? '' : 's'}`;
+    btn.title = `Un-ignore all (${what} ignored until Stop)`;
+  }
+
+  /** The selection bar: shown while rows are picked. */
+  function _updateMultiBar(ids) {
+    const bar = _q('multiBar');
+    if (!bar) { return; }
+    bar.classList.toggle('hidden', ids.length === 0);
+    _q('multiText').textContent = `${ids.length} selected`;
+  }
+
   function _updateListCount() {
     const el          = _q('listCount');
     const emptyState  = _q('emptyState');
@@ -345,6 +381,7 @@
     if (emptyState)  { emptyState.classList.toggle('hidden', !isEmpty); }
     if (listToolbar) { listToolbar.classList.toggle('hidden', isEmpty); }
     el.textContent = total > 0 ? `${total} file${total !== 1 ? 's' : ''}` : '';
+    _updateIgnoreBar();
   }
 
   function _saveUiState(searchInput) {
@@ -680,7 +717,16 @@
       _q('pythonEnv').addEventListener('click', () => _vscode.postMessage({ type: 'select-python' }));
       renderProjects(payload && payload.projects);
 
-      _list = new TestListLayout(_q('testList'), vscode, { showTimelineButton: true });
+      _list = new TestListLayout(_q('testList'), vscode, { showTimelineButton: true, multiSelect: true });
+      _list.onMultiChange = _updateMultiBar;
+
+      // ── Ignored tests (until Stop) ──────────────────────────────────────────
+      _q('btnUnignoreAll').addEventListener('click', () => vscode.postMessage({ type: 'unignore-all' }));
+      const _picked = () => { const ids = _list.multiIds(); _list.clearMulti(); return ids; };
+      _q('btnMultiIgnore').addEventListener('click', () => vscode.postMessage({ type: 'ignore', ids: _picked(), on: true }));
+      _q('btnMultiUnignore').addEventListener('click', () => vscode.postMessage({ type: 'ignore', ids: _picked(), on: false }));
+      _q('btnMultiRunOnly').addEventListener('click', () => vscode.postMessage({ type: 'run-only', ids: _picked() }));
+      _q('btnMultiClear').addEventListener('click', () => _list.clearMulti());
 
       // ── Restore persisted UI state ──────────────────────────────────────────
       const searchInput     = _q('searchInput');
@@ -960,6 +1006,7 @@
 
         case 'full-file-result': {
           _list.updateFile(msg.file);
+          _updateIgnoreBar();
           updateSummary(msg.total, msg.passed, msg.failed, null);
           break;
         }
@@ -971,6 +1018,7 @@
           _list.updateFiles(msg.files ?? []);
           updateSummary(msg.total, msg.passed, msg.failed, null);
           _setRunningCount(msg.runningTests);
+          _updateIgnoreBar();
           break;
         }
 

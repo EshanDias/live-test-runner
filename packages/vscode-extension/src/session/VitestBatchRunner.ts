@@ -46,6 +46,7 @@ import {
   fromRunnerPath,
   liveFileResult,
   tail,
+  vitestIgnorePattern,
 } from '@live-test-runner/runner';
 import { BatchRunOptions, IBatchRunner, RelatedRunOptions } from './IBatchRunner';
 import { runnableKey } from './RunnableFiles';
@@ -210,7 +211,7 @@ export class VitestBatchRunner implements IBatchRunner {
       // Vitest 3's v8 counts every line), so they show what `vitest --coverage` shows.
       untestedFile = coverageDir && perTestFile && !this._untestedCounted.has(projectRoot) ? path.join(coverageDir, 'untested.json') : undefined;
       if (untestedFile) { this._untestedCounted.add(projectRoot); }
-      live = await runner.liveCommand(filePaths, { coverageDir, related, config: trace?.config, typecheckOnly: options.typecheckOnly, perTestFileProvider: perTestFile ? COVERAGE_PROVIDER_PATH : undefined, untestedFile });
+      live = await runner.liveCommand(filePaths, { coverageDir, related, config: trace?.config, typecheckOnly: options.typecheckOnly, perTestFileProvider: perTestFile ? COVERAGE_PROVIDER_PATH : undefined, untestedFile, ignorePattern: related ? undefined : vitestIgnorePattern(options.ignored ?? []) });
       if (trace) {
         live.command.extraEnv = {
           ...live.command.extraEnv,

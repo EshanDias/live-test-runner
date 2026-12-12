@@ -25,7 +25,24 @@ const STATUS_ICON = {
   todo: '<span class="status-todo" title="Todo: not written yet">☐</span>',
   pending: '<span class="status-pending">○</span>',
   template: '<span class="status-template">⬚</span>',
+  ignored: '<span class="status-ignored" title="Ignored until Stop">⊘</span>',
 };
+
+/** The status icon of a row: an ignored one that has not run shows ⊘ (one run explicitly shows its result). */
+function rowIcon(item, base) {
+  return showsIgnored(item) ? STATUS_ICON.ignored : base;
+}
+
+/** An ignored row that has not run since (no result, no duration to show). */
+function showsIgnored(item) {
+  return !!item.ignored && (item.status === 'skipped' || item.status === 'pending');
+}
+
+/** The hover button that ignores a row until Stop, or un-ignores it. */
+function ignoreButton(id, ignored, what) {
+  return `<button class="row-ignore" title="${ignored ? `Un-ignore ${what}` : `Ignore ${what} until Stop (Start and saves leave it out)`}" `
+    + `aria-label="${ignored ? 'Un-ignore' : 'Ignore'} ${what}" data-ignore-id="${esc(id)}" data-ignore-on="${ignored ? 'false' : 'true'}">⊘</button>`;
+}
 
 /**
  * Status filter for one file row: 'pending' includes never-run files,
@@ -34,6 +51,7 @@ const STATUS_ICON = {
 function fileMatchesStatus(file, filter) {
   if (!filter || filter === 'all') return true;
   if (filter === 'pending') return file.status === 'pending' || file.status == null;
+  if (filter === 'ignored') return !!file.ignored || (file.nodes ?? []).some((n) => n.ignored);
   if (filter === 'running' && file.status !== 'running') {
     return (file.nodes ?? []).some((n) => n.type === 'test' && n.status === 'running');
   }
@@ -45,12 +63,20 @@ class TestListLayout {
   /**
    * @param {HTMLElement} container
    * @param {{ postMessage: (msg: object) => void }} vscodeApi
-   * @param {{ showTimelineButton?: boolean }} [opts]
+   * @param {{ showTimelineButton?: boolean, multiSelect?: boolean }} [opts]
    */
   constructor(container, vscodeApi, opts) {
     this.container = container;
     this.vscode = vscodeApi;
     this._showTimelineButton = !!(opts && opts.showTimelineButton);
+    /** Cmd/Ctrl-click and Shift-click pick several rows (the Explorer's selection bar acts on them). */
+    this._multiSelect = !!(opts && opts.multiSelect);
+    /** Picked rows: row id → { id, scope } (id: the file id, or the node id). */
+    this.multi = new Map();
+    /** The last row picked (Shift-click picks the rows from it). */
+    this._multiAnchor = null;
+    /** Called with the picked rows whenever they change. */
+    this.onMultiChange = null;
     this.data = []; // array of FileResult (plain objects, from toJSON())
     this.query = ''; // active search filter
     this.selectedId = null; // selected row key
@@ -78,6 +104,54 @@ class TestListLayout {
       map[node.id] = node;
     }
     return map;
+  }
+
+  /** Ignored files and tests (a test in an ignored file or suite counts), for the Explorer's ignored bar. */
+  ignoredCounts() {
+    let files = 0;
+    let tests = 0;
+    for (const f of this.data) {
+      if (f.ignored) { files++; }
+      for (const n of (f.nodes ?? [])) { if (n.ignored && n.type === 'test') { tests++; } }
+    }
+    return { files, tests };
+  }
+
+  /** Clears the picked rows. */
+  clearMulti() {
+    if (this.multi.size === 0) { return; }
+    this.multi.clear();
+    this._multiAnchor = null;
+    this.container.querySelectorAll('.test-row.multi-selected').forEach((r) => r.classList.remove('multi-selected'));
+    this.onMultiChange?.([]);
+  }
+
+  /** The picked rows' ids (files and nodes). */
+  multiIds() {
+    return [...this.multi.keys()];
+  }
+
+  /** Picks or unpicks a row (Cmd/Ctrl-click), or the rows from the last pick to it (Shift-click). */
+  _pick(row, range) {
+    const rows = [...this.container.querySelectorAll('.test-row[data-scope="file"], .test-row[data-scope="suite"], .test-row[data-scope="test"]')];
+    const idOf = (r) => r.dataset.node || r.dataset.file;
+    if (range && this._multiAnchor) {
+      const from = rows.findIndex((r) => idOf(r) === this._multiAnchor);
+      const to = rows.indexOf(row);
+      if (from >= 0 && to >= 0) {
+        for (const r of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+          this.multi.set(idOf(r), { id: idOf(r), scope: r.dataset.scope });
+          r.classList.add('multi-selected');
+        }
+        this.onMultiChange?.(this.multiIds());
+        return;
+      }
+    }
+    const id = idOf(row);
+    if (this.multi.has(id)) { this.multi.delete(id); row.classList.remove('multi-selected'); }
+    else { this.multi.set(id, { id, scope: row.dataset.scope }); row.classList.add('multi-selected'); }
+    this._multiAnchor = id;
+    this.onMultiChange?.(this.multiIds());
   }
 
   /** Replace the full data tree and re-render. */
@@ -639,8 +713,8 @@ class TestListLayout {
 
   _renderFile(file) {
     const isExpanded = this.expanded.has(file.fileId) || !!this.query || this.failuresOnly;
-    const icon = STATUS_ICON[file.status] ?? STATUS_ICON.pending;
-    const dur = durationLabel(file.duration);
+    const icon = rowIcon(file, STATUS_ICON[file.status] ?? STATUS_ICON.pending);
+    const dur = showsIgnored(file) ? '' : durationLabel(file.duration);
     const durClass = durationClass(file.duration, 'file');
     const durTip = durationTooltip(file.duration, 'file');
     const sel = this.selectedId === file.fileId ? 'selected' : '';
@@ -675,7 +749,7 @@ class TestListLayout {
     }
 
     return `
-      <div class="test-row level-file ${sel}"
+      <div class="test-row level-file ${sel}${file.ignored ? ' ignored' : ''}${this.multi.has(file.fileId) ? ' multi-selected' : ''}"
            data-id="${esc(file.fileId)}" data-scope="file"
            data-file="${esc(file.fileId)}"
            style="padding-left: calc(12px + var(--indent-offset, 0px))">
@@ -687,6 +761,7 @@ class TestListLayout {
         <button class="row-expand"   title="Expand"   data-expand-id="${esc(file.fileId)}">⊞</button>
         <button class="row-copy"  title="Copy file name" aria-label="Copy file name" data-copy-name="${esc(displayName)}">${LiveTestUtils.COPY_ICON}</button>
         <button class="row-open"  title="Open file"       data-open-path="${esc(file.filePath)}">↗</button>
+        ${ignoreButton(file.fileId, !!file.ignored, 'this file')}
         <button class="row-rerun" title="Rerun file"      data-rerun="file" data-file="${esc(file.fileId)}">▶</button>
       </div>
       <div class="children ${isExpanded ? 'expanded' : ''}" data-children="${esc(file.fileId)}">
@@ -723,8 +798,8 @@ class TestListLayout {
 
   _renderSuiteNode(file, nodeMap, node, depth, forceShow = false) {
     const isExpanded = this.expanded.has(node.id) || !!this.query || this.failuresOnly;
-    const icon = STATUS_ICON[node.status] ?? STATUS_ICON.pending;
-    const dur = durationLabel(node.duration);
+    const icon = rowIcon(node, STATUS_ICON[node.status] ?? STATUS_ICON.pending);
+    const dur = showsIgnored(node) ? '' : durationLabel(node.duration);
     const durCls = durationClass(node.duration, 'suite');
     const durTip = durationTooltip(node.duration, 'suite');
     const sel = this.selectedId === node.id ? 'selected' : '';
@@ -746,7 +821,7 @@ class TestListLayout {
     }
 
     return `
-      <div class="test-row level-suite ${sel}"
+      <div class="test-row level-suite ${sel}${node.ignored ? ' ignored' : ''}${this.multi.has(node.id) ? ' multi-selected' : ''}"
            data-id="${esc(node.id)}" data-scope="suite"
            data-file="${esc(file.fileId)}" data-node="${esc(node.id)}"
            data-dynamic-template="${!!node.isDynamicTemplate}"
@@ -759,6 +834,7 @@ class TestListLayout {
         <button class="row-expand"   title="Expand"   data-expand-id="${esc(node.id)}">⊞</button>
         <button class="row-copy"  title="Copy suite name" aria-label="Copy suite name" data-copy-name="${esc(node.name)}">${LiveTestUtils.COPY_ICON}</button>
         <button class="row-open"  title="Open file"       data-open-path="${esc(file.filePath)}"${node.line != null ? ` data-open-line="${node.line}"` : ''}>↗</button>
+        ${ignoreButton(node.id, !!node.ignored, 'this suite')}
         <button class="row-rerun" title="Rerun suite"     data-rerun="suite"
                 data-file="${esc(file.fileId)}" data-node="${esc(node.id)}"
                 data-full-name="${esc(node.fullName)}">▶</button>
@@ -769,14 +845,14 @@ class TestListLayout {
   }
 
   _renderTestNode(file, node, depth) {
-    const icon = (node.status === 'skipped' && node.todo ? STATUS_ICON.todo : STATUS_ICON[node.status]) ?? STATUS_ICON.pending;
-    const dur = durationLabel(node.duration);
+    const icon = rowIcon(node, (node.status === 'skipped' && node.todo ? STATUS_ICON.todo : STATUS_ICON[node.status]) ?? STATUS_ICON.pending);
+    const dur = showsIgnored(node) ? '' : durationLabel(node.duration);
     const durCls = durationClass(node.duration, 'test');
     const durTip = durationTooltip(node.duration, 'test');
     const sel = this.selectedId === node.id ? 'selected' : '';
 
     return `
-      <div class="test-row level-test ${sel}"
+      <div class="test-row level-test ${sel}${node.ignored ? ' ignored' : ''}${this.multi.has(node.id) ? ' multi-selected' : ''}"
            data-id="${esc(node.id)}" data-scope="test"
            data-file="${esc(file.fileId)}" data-node="${esc(node.id)}"
            data-dynamic-template="${!!node.isDynamicTemplate}"
@@ -787,6 +863,7 @@ class TestListLayout {
         ${dur ? `<span class="row-duration ${durCls}" title="${durTip}">${dur}</span>` : ''}
         <button class="row-copy"  title="Copy test name" aria-label="Copy test name" data-copy-name="${esc(node.name)}">${LiveTestUtils.COPY_ICON}</button>
         <button class="row-open"  title="Open file"       data-open-path="${esc(file.filePath)}"${node.line != null ? ` data-open-line="${node.line}"` : ''}>↗</button>
+        ${ignoreButton(node.id, !!node.ignored, 'this test')}
         <button class="row-rerun" title="Rerun test"      data-rerun="test"
                 data-file="${esc(file.fileId)}" data-node="${esc(node.id)}"
                 data-full-name="${esc(node.fullName ?? node.name)}">▶</button>
@@ -806,6 +883,7 @@ class TestListLayout {
         // Ignore action button clicks — they have their own handlers
         if (
           e.target.closest('.row-rerun') ||
+          e.target.closest('.row-ignore') ||
           e.target.closest('.row-open') ||
           e.target.closest('.row-copy') ||
           e.target.closest('.row-timeline') ||
@@ -841,6 +919,16 @@ class TestListLayout {
           return;
         }
 
+        // Cmd/Ctrl-click or Shift-click picks rows for the selection bar (not a selection).
+        if (this._multiSelect && rowScope !== 'folder' && (e.metaKey || e.ctrlKey || e.shiftKey)) {
+          // Shift-click also extends the page's text selection: not wanted here.
+          if (e.shiftKey) { window.getSelection()?.removeAllRanges(); }
+          this._pick(row, e.shiftKey);
+          return;
+        }
+        // A plain click ends a multi-pick.
+        if (this.multi.size > 0) { this.clearMulti(); }
+
         // Highlight selected row and notify extension
         this.container
           .querySelectorAll('.test-row')
@@ -874,6 +962,13 @@ class TestListLayout {
           nodeId,
           fullName,
         });
+      });
+    });
+
+    el.querySelectorAll('.row-ignore').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.vscode.postMessage({ type: 'ignore', ids: [btn.dataset.ignoreId], on: btn.dataset.ignoreOn === 'true' });
       });
     });
 

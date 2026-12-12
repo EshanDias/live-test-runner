@@ -156,6 +156,7 @@ export class AiTools {
           state: running ? 'running' : p.discovering() ? 'discovering' : p.sessionActive() ? 'watching' : 'idle',
           ...(running ? { progress: (({ completed, total }) => ({ filesDone: completed, filesTotal: total }))(p.progress()) } : {}),
           tests: c,
+          ...((i) => i.files || i.tests ? { ignored: { ...i, note: 'The user ignored these until Stop: Start and on-save reruns leave them out (they show as skipped, flagged ignored). Do not treat them as forgotten.' } } : {})(p.store.ignoredCounts()),
         };
       }),
       ...fresh,
@@ -636,7 +637,8 @@ export class AiTools {
     const scope: AgentRun['scope'] = [];
     const unknown: string[] = [];
     if (ids.length === 0) {
-      for (const p of projects) { for (const f of p.store.getAllFiles()) { if (!f.excluded) { scope.push({ project: p, fileId: f.fileId }); } } }
+      // Every file the session runs: not those the config excludes or the user ignored until Stop.
+      for (const p of projects) { for (const f of p.store.getAllFiles()) { if (!f.excluded && !p.store.isFileIgnored(f.fileId)) { scope.push({ project: p, fileId: f.fileId }); } } }
     } else {
       for (const id of ids) {
         try {
@@ -921,11 +923,17 @@ export class AiTools {
       ...(n.line != null ? { line: n.line } : {}),
       status: statusOf(n),
       ...(n.duration != null ? { durationMs: Math.round(n.duration) } : {}),
+      ...(this._ignoredIn(n) ? { ignored: true } : {}),
     };
   }
 
+  /** The user ignored the test (or its suite or file) until Stop. */
+  private _ignoredIn(n: TestNode): boolean {
+    return this._ownerOfPath(n.fileId)?.store.isIgnored(n.id) ?? false;
+  }
+
   private _nodeJson(n: TestNode): Json {
-    return n.type === 'test' ? this._testJson(n, false) : { id: this.ids.encode(n.id, n.fileId), name: n.fullName, kind: n.isDynamicTemplate ? 'each-template' : 'suite', file: this.ids.rel(n.fileId), line: n.line, status: n.status };
+    return n.type === 'test' ? this._testJson(n, false) : { id: this.ids.encode(n.id, n.fileId), name: n.fullName, kind: n.isDynamicTemplate ? 'each-template' : 'suite', file: this.ids.rel(n.fileId), line: n.line, status: n.status, ...(this._ignoredIn(n) ? { ignored: true } : {}) };
   }
 
   private _counts(p: BridgeProject): Json {
