@@ -244,6 +244,14 @@
   th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-soft); background: var(--bg-soft); }
   td:not(:first-child), th:not(:first-child) { text-align: center; white-space: nowrap; }
   .legend { text-align: center; color: var(--fg-soft); font-size: 14px; margin-top: 14px; }
+  .stack { max-width: 860px; margin: 36px auto 0; display: grid; gap: 12px; }
+  .stack-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .stack-label { flex: 0 0 140px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-soft); }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 999px; font-size: 14px; color: var(--fg); background: var(--bg-card); border: 1px solid var(--line); }
+  .chip code { background: none; border: 0; padding: 0; }
+  .chip-soft { color: var(--fg-soft); border-style: dashed; }
+  .stack-note { margin: 6px 0 0; color: var(--fg-soft); font-size: 14px; text-align: center; }
+  @media (max-width: 600px) { .stack-label { flex-basis: 100%; } }
 
   /* Reviews */
   .reviews { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 900px; margin: 0 auto; }
@@ -319,7 +327,7 @@
   <div class="wrap">
     <a class="pill" href="guide/#go" target="_blank" rel="noopener"><b>New in 3.7.0</b> Go: live go test results, subtests, coverage and precise reruns →</a>
     <h1>Save a file. <span class="grad-text">Your tests run.</span><br>Results land in the editor.</h1>
-    <p class="sub">Live Test Runner reruns the Jest, Vitest, Angular, pytest and Go tests affected by every save, then shows pass/fail, durations and per-line coverage right next to your code. No terminal. No config.</p>
+    <p class="sub">Live Test Runner reruns the Jest, Vitest, pytest and Go tests affected by every save, then shows pass/fail, durations and per-line coverage right next to your code. No terminal. No config.</p>
     <div class="cta">
       <a class="btn btn-primary" href="https://marketplace.visualstudio.com/items?itemName=EshLabs.live-test-runner" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 2.2 9.3 9.8 4.3 6 2 7.1v9.8L4.3 18l5-3.8 8.3 7.6L22 20V4l-4.4-1.8ZM4.5 14.6V9.4L7.2 12l-2.7 2.6Zm13 1.5L12.8 12l4.7-4.1v8.2Z"/></svg>
@@ -372,7 +380,7 @@
     <div class="section-head">
       <p class="eyebrow">Features</p>
       <h2>Everything you need to test without leaving the code</h2>
-      <p>Wallaby-style feedback for Jest, Vitest, Angular, pytest and Go, built right into VS Code.</p>
+      <p>Wallaby-style feedback for Jest, Vitest, pytest and Go, built right into VS Code.</p>
     </div>
     <div class="grid">
       <article class="card"><div class="ico">⚡</div><h3>Reruns on save</h3><p>Only the tests affected by the file you just saved run, so feedback comes in seconds, not minutes. Big projects too: runs use what your machine has free and give way to your other apps.</p></article>
@@ -440,7 +448,7 @@
     <div class="section-head">
       <p class="eyebrow">Get started</p>
       <h2>Running in under a minute</h2>
-      <p>Your existing Jest, Vitest, Angular, pytest or Go setup is all it needs.</p>
+      <p>Your existing Jest, Vitest, pytest or Go setup is all it needs.</p>
     </div>
     <div class="steps">
       <div class="step"><h3>Install</h3><p>From the VS Code Marketplace or Open VSX.</p></div>
@@ -457,8 +465,7 @@
     <div class="section-head">
       <p class="eyebrow">Frameworks</p>
       <h2>Works with Jest, Vitest, pytest and Go</h2>
-      <p><b>Test frameworks:</b> Jest (babel-jest, ts-jest, @swc/jest; Create React App's react-scripts 4 &amp; 5), Vitest 3+ (Angular 21+ through <code>ng test</code>), pytest 7+ on Python 3.12+ with your own virtual environment, and Go 1.21+ with <code>go test</code> and your own toolchain.</p>
-      <p><b>Your code:</b> JavaScript and TypeScript with any UI framework — React, Vue, Svelte, Solid, Angular, Astro and more; <code>.vue</code>, <code>.svelte</code> and <code>.astro</code> files and Angular templates rerun their tests on save and show coverage — plus Python and Go.</p>
+      <p>Your own test framework, your own config: nothing to install or change.</p>
     </div>
     <div class="table-wrap">
       <table>
@@ -474,7 +481,14 @@
         <tr><td>Covering tests on hover</td><td>✅</td><td>✅ (Angular: coming soon)</td><td>✅</td><td>✅</td></tr>
       </table>
     </div>
-    <p class="legend">✅ supported · 🟡 partial · ⏳ coming soon · <a href="guide/#support" target="_blank" rel="noopener">Full support matrix</a></p>
+    <p class="legend"><a href="guide/#support" target="_blank" rel="noopener">Full support matrix</a> (versions and details per framework)</p>
+    <div class="stack" aria-label="What Live Test Runner works with">
+      <div class="stack-row"><span class="stack-label">Test frameworks</span><span class="chip">Jest</span><span class="chip">Vitest</span><span class="chip">pytest</span><span class="chip">Go test</span></div>
+      <div class="stack-row"><span class="stack-label">Languages</span><span class="chip">JavaScript</span><span class="chip">TypeScript</span><span class="chip">Python</span><span class="chip">Go</span></div>
+      <div class="stack-row"><span class="stack-label">UI frameworks</span><span class="chip">React</span><span class="chip">Vue</span><span class="chip">Svelte</span><span class="chip">Angular</span><span class="chip">Solid</span><span class="chip">Astro</span><span class="chip chip-soft">+ any other</span></div>
+      <div class="stack-row"><span class="stack-label">Setups</span><span class="chip">Create React App</span><span class="chip">Angular <code>ng test</code></span><span class="chip">Monorepos</span><span class="chip">uv &amp; go.work workspaces</span></div>
+      <p class="stack-note"><code>.vue</code>, <code>.svelte</code> and <code>.astro</code> files and Angular templates rerun their tests on save and show coverage, like any other code.</p>
+    </div>
   </div>
 </section>
 
@@ -515,7 +529,7 @@
       <details open><summary>Which test frameworks are supported?</summary><p>Jest (babel-jest, ts-jest, @swc/jest), Create React App (react-scripts 4 and 5), Vitest 3+, Angular 21+ (through ng test), pytest 7+ (Python 3.12+, with your project's own virtual environment) and Go 1.21+ (go test, with your own toolchain). Vitest 1 and 2 run with results only. The framework is detected from your project. Any UI framework works — React, Vue, Svelte, Solid, Angular, Astro and more.</p></details>
       <details><summary>Do I need to change my Jest or Vitest config?</summary><p>No. Live Test Runner uses your existing config and the test binary already in <code>node_modules</code>. Nothing extra is installed into your project.</p></details>
       <details><summary>Does it run tests in the background all the time?</summary><p>No. Nothing runs until you click <b>Start Testing</b>, and <b>Stop</b> ends the session. Single ▶ Run and ▷ Debug clicks from the editor always work.</p></details>
-      <details><summary>Does it send any data?</summary><p>No. No telemetry, no accounts, and the extension makes no network calls: it runs your own Jest, Vitest, Angular, pytest or Go locally and keeps its cache on your machine (clear it any time with <b>Clear All Cached Data</b>). It is MIT-licensed and <a href="https://github.com/EshanDias/live-test-runner" target="_blank" rel="noopener">open source</a>, so your security team can review it; every pull request runs a test that checks it. Your own tests, and VS Code itself, may use the network; that is not the extension. Details: the <a href="https://github.com/EshanDias/live-test-runner/blob/main/PRIVACY.md" target="_blank" rel="noopener">privacy policy</a>.</p></details>
+      <details><summary>Does it send any data?</summary><p>No. No telemetry, no accounts, and the extension makes no network calls: it runs your own Jest, Vitest, pytest or Go locally and keeps its cache on your machine (clear it any time with <b>Clear All Cached Data</b>). It is MIT-licensed and <a href="https://github.com/EshanDias/live-test-runner" target="_blank" rel="noopener">open source</a>, so your security team can review it; every pull request runs a test that checks it. Your own tests, and VS Code itself, may use the network; that is not the extension. Details: the <a href="https://github.com/EshanDias/live-test-runner/blob/main/PRIVACY.md" target="_blank" rel="noopener">privacy policy</a>.</p></details>
       <details><summary>Is it free?</summary><p>Yes. It is free and open source under the MIT license, on the VS Code Marketplace and on Open VSX for VSCodium, Cursor, Windsurf and other compatible editors.</p></details>
       <details><summary>How is it different from <code>jest --watch</code>?</summary><p>Results show up where you write code: gutter icons per test, inline durations, Run and Debug buttons, per-line coverage with a hover listing the tests that hit each line, and a results panel with per-test output and errors.</p></details>
     </div>
