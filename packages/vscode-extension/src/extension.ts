@@ -539,6 +539,9 @@ export function activate(context: vscode.ExtensionContext) {
     },
   });
   const diskWatcher = vscode.workspace.createFileSystemWatcher('**/*');
+  /** Watchers of folders created during this window (Linux's recursive watcher can miss their files). */
+  const folderWatchers = new Map<string, vscode.FileSystemWatcher>();
+  context.subscriptions.push({ dispose: () => { for (const w of folderWatchers.values()) { w.dispose(); } folderWatchers.clear(); } });
 
   /** The active editor's file and cursor line (1-based); else a hint saying what to open. */
   const cursorOrHint = (what: string): { filePath: string; line: number } | undefined => {
@@ -844,6 +847,14 @@ export function activate(context: vscode.ExtensionContext) {
           externalChanges.fileChanged(file);
         }
       }, 500);
+      // …and keep an eye on it ourselves: later edits there can go unseen as well.
+      if (folderWatchers.size < 50 && !folderWatchers.has(uri.fsPath)) {
+        const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(uri.fsPath, '**/*'));
+        const seen = (u: vscode.Uri) => { owner(u.fsPath)?.discovery.fileAppeared(u.fsPath); externalChanges.fileChanged(u.fsPath); };
+        w.onDidChange(seen);
+        w.onDidCreate(seen);
+        folderWatchers.set(uri.fsPath, w);
+      }
     }),
     // A deleted file (or folder) leaves the coverage totals.
     diskWatcher.onDidDelete((uri) => { if (!/[\\/](node_modules|\.git)([\\/]|$)/.test(uri.fsPath)) { owner(uri.fsPath)?.session.onFilesDeleted([uri.fsPath]); } }),

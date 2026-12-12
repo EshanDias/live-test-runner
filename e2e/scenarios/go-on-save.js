@@ -29,7 +29,8 @@ module.exports = {
     const node = (file, name) => h.nodeByName(api, file, name);
 
     // Covering tests are known after the first run.
-    const calcSrc = path.join(workspace, 'calc', 'calc.go');
+    // The store's spelling (VS Code's: a lower-case drive letter on Windows).
+    const calcSrc = path.join(workspace, 'calc', 'calc.go').replace(/^[A-Z]:/, (m) => m.toLowerCase());
     const covering = api.traceStore.getTestsForLine(calcSrc, 9).map((x) => x.fullName);
     t.check('covering tests of `return a + b` are known (per test)', ['TestAdd', 'TestTable', 'ExampleAdd'].every((n) => covering.includes(n)) && !covering.includes('TestHello'), JSON.stringify(covering));
     const negative = api.traceStore.getTestsForLine(calcSrc, 7).map((x) => x.fullName);

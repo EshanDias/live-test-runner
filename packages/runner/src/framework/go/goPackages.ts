@@ -105,7 +105,8 @@ export class GoModulePackages {
     for (const p of packages) {
       // go reports real paths (macOS /private/var, resolved symlinks): back to the editor's spelling.
       p.GoDir ??= p.Dir;
-      p.Dir = fromRunnerPath(p.Dir);
+      // A lower-case drive letter, as VS Code spells paths (store keys, the editor's documents).
+      p.Dir = fromRunnerPath(p.Dir).replace(/^[A-Z]:/, (m) => m.toLowerCase());
       this.byImportPath.set(p.ImportPath, p);
       this.byDir.set(norm(p.Dir), p);
     }
