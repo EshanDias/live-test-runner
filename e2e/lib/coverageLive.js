@@ -27,7 +27,8 @@
  *   byName (RegExp)            — a command line that runs tests by name
  *   related (RegExp) (optional) — no trace: saves rerun whole test files through this
  *                                related run (a log line), so no refresh is needed
- *   framework                  — 'jest' | 'vitest' | 'pytest': after every step, every
+ *   oneTest (optional)         — the full name of a.test's test of `one` (default test_one / one)
+ *   framework                  — 'jest' | 'vitest' | 'pytest' | 'go': after every step, every
  *                                file's statements, branches, functions and lines must
  *                                equal the framework's own report of a plain full run
  *                                (h.plainCoverage), not only the functions checked by hand
@@ -108,7 +109,9 @@ async function run({ api, t, vscode, workspace }, spec) {
   const aTestText = fs.readFileSync(abs(spec.aTest), 'utf8');
   const broken = spec.framework === 'pytest'
     ? aTestText.replace('    assert two(2) == 4', '    assert False, "broken"\n    assert two(2) == 4')
-    : aTestText.replace('  expect(two(2)).toBe(4);', "  throw new Error('broken');\n  expect(two(2)).toBe(4);");
+    : spec.framework === 'go'
+      ? aTestText.replace('\tif Two(2) != 4 {', '\tt.Fatal("broken")\n\tif Two(2) != 4 {')
+      : aTestText.replace('  expect(two(2)).toBe(4);', "  throw new Error('broken');\n  expect(two(2)).toBe(4);");
   t.check('the fixture has the line to break', broken !== aTestText);
   await edit(abs(spec.aTest), () => broken);
   await settle(api);
@@ -124,7 +127,7 @@ async function run({ api, t, vscode, workspace }, spec) {
   await vscode.commands.executeCommand('liveTestRunner.rerunScope', { scope: 'file', fileId: aFile.fileId });
   await settle(api);
   matchesPlain('▶ Run on a test file');
-  const oneTest = h.nodeByName(api, spec.aTest, spec.framework === 'pytest' ? 'test_one' : 'one');
+  const oneTest = h.nodeByName(api, spec.aTest, spec.oneTest ?? (spec.framework === 'pytest' ? 'test_one' : 'one'));
   await vscode.commands.executeCommand('liveTestRunner.rerunScope', { scope: 'test', fileId: oneTest.fileId, nodeId: oneTest.id, fullName: oneTest.fullName });
   await settle(api);
   t.eq(`after ▶ Run on one test, ${name(spec.aSrc)} still 2/2 functions`, fns(spec.aSrc), '2/2');

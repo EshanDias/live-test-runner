@@ -11,7 +11,8 @@ import { scanGoTestFile, GoSubtest, GoTestFileInfo } from './framework/go/goTest
 import { goRunPattern, goSkipPattern, goLevels } from './framework/go/goNames';
 import { goCoverageSetup, GoCoverageSetup } from './framework/go/goCoverageSetup';
 import { GO_TRACE_ENV, GoHookPackage, readGoTrace, writeGoOverlay } from './framework/go/goTraceHook';
-import { asSetMode, goProfileToIstanbul, GoIstanbulFile, parseGoProfile } from './framework/go/goCoverProfile';
+import { asSetMode, goProfileToIstanbul, GoIstanbulFile, parseCoverInstrumented, parseGoProfile } from './framework/go/goCoverProfile';
+import { execGo } from './framework/go/goPackages';
 import { FileRunResult, RunResult } from './types';
 import { emptyRunResult } from './parsing/runResults';
 import { createLogger } from './utils/logger';
@@ -510,6 +511,31 @@ export class GoRunner extends CommandRunner {
     if (!fs.existsSync(profile)) { log.debug(`Could not count the ${untested.length} untested package(s) for coverage: ${tail(r.stderr || r.stdout, 5)}`); return undefined; }
     log.debug(`Counted ${untested.length} package(s) without tests for coverage`);
     return profile;
+  }
+
+  /**
+   * Source files no test has run, at zero (a new or edited file shows its
+   * statements at once): their blocks from `go tool cover -mode=set` —
+   * Go's own instrumentation, nothing built or run. Files outside what the
+   * project's coverage counts (`-coverpkg`) are left out.
+   */
+  async staticZeroCoverage(files: string[]): Promise<Record<string, GoIstanbulFile>> {
+    const root = this.requireProjectRoot();
+    const setup = goCoverageSetup(root);
+    let pkgs: GoModulePackages | undefined;
+    try { pkgs = await this.packages(); } catch { /* new folder: matched by its folder below */ }
+    const matches = pkgs ? coverpkgMatcher(setup.coverpkg, root, pkgs) : () => true;
+    const out: Record<string, GoIstanbulFile> = {};
+    for (const file of files) {
+      if (!file.endsWith('.go') || file.endsWith('_test.go')) { continue; }
+      const dir = path.dirname(file);
+      const pkg = pkgs?.packageOf(file) ?? ({ ImportPath: '', Name: '', Dir: dir } as GoPackage);
+      if (!matches(pkg)) { continue; }
+      const r = await execGo(this.info().go, ['tool', 'cover', '-mode=set', '-var=GoCover', path.basename(file)], dir, this.env(), 30_000);
+      if (r.code !== 0) { log.debug(`go tool cover could not read ${path.basename(file)}: ${tail(r.stderr, 3)}`); continue; }
+      Object.assign(out, goProfileToIstanbul(parseCoverInstrumented(r.stdout, `x/${path.basename(file)}`), () => dir));
+    }
+    return out;
   }
 
   /** The packages of an invocation as hook targets (their package clause, their TestMain file). */

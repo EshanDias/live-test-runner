@@ -81,6 +81,27 @@ export function parseGoProfile(...texts: string[]): GoProfile {
   return { mode, files };
 }
 
+/**
+ * The blocks of one source file from `go tool cover -mode=set -var=GoCover <file>`
+ * output (Go's own instrumentation of the file, nothing built or run): the
+ * `Pos` triplets (start line, end line, end col << 16 | start col) and
+ * `NumStmt`, as a profile of zero counts keyed `name`.
+ */
+export function parseCoverInstrumented(text: string, name: string): GoProfile {
+  const pos = /Pos:\s*\[[^\]]*\]uint32\{([\s\S]*?)\}/.exec(text)?.[1] ?? '';
+  const num = /NumStmt:\s*\[[^\]]*\]uint16\{([\s\S]*?)\}/.exec(text)?.[1] ?? '';
+  const nums = (s: string) => s.replace(/\/\/[^\n]*/g, '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => Number(x));
+  const p = nums(pos);
+  const n = nums(num);
+  const blocks: GoProfileBlock[] = [];
+  for (let i = 0; i + 2 < p.length; i += 3) {
+    const cols = p[i + 2];
+    blocks.push({ startLine: p[i], endLine: p[i + 1], startCol: cols & 0xffff, endCol: cols >>> 16, stmts: n[i / 3] ?? 1, count: 0 });
+  }
+  blocks.sort((a, b) => a.startLine - b.startLine || a.startCol - b.startCol);
+  return { mode: 'set', files: new Map(blocks.length > 0 ? [[name, blocks]] : []) };
+}
+
 /** A profile in `set` mode (every count 0 or 1) — what the project's own profile would show. */
 export function asSetMode(profile: GoProfile): GoProfile {
   const files = new Map<string, GoProfileBlock[]>();

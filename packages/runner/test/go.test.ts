@@ -4,7 +4,7 @@ import * as path from 'path';
 import { scanGoTestFile, goSubtestName, hasTestPrefix, unquote } from '../src/framework/go/goTestFiles';
 import { goLevels, goRunPattern, goSkipPattern, goTestName, quoteMeta } from '../src/framework/go/goNames';
 import { GoEvent, GoPackageResult, GoTestStream, goTreeOf, toFileResults } from '../src/framework/go/goTestJson';
-import { asSetMode, goFunctions, goProfileToIstanbul, parseGoProfile } from '../src/framework/go/goCoverProfile';
+import { asSetMode, goFunctions, goProfileToIstanbul, parseCoverInstrumented, parseGoProfile } from '../src/framework/go/goCoverProfile';
 import { coverageCommands, goCoverageSetup, parseCoverageFlags } from '../src/framework/go/goCoverageSetup';
 import { goWorkUses, hasGoTestFiles, isGoTestFile, nestedGoModules } from '../src/framework/go/goModules';
 import { buildTagsOf, GoModulePackages, parseGoList } from '../src/framework/go/goPackages';
@@ -274,6 +274,16 @@ example.com/m/calc/calc.go:9.2,9.14 1 1
     expect(fc.statementMap['0']).toEqual({ start: { line: 5, column: 23 }, end: { line: 6, column: 10 } });
     expect(Object.values(fc.fnMap).map((f) => f.name)).toEqual(['Add']);
     expect(fc.f['0']).toBe(1);
+  });
+
+  it('reads a file\'s blocks from go tool cover -mode=set output (nothing run)', () => {
+    const out = 'var GoCover = struct {\n} {\n\tPos: [3 * 3]uint32{\n\t\t6, 6, 0xb0002, // [0]\n\t\t9, 9, 0xe0002, // [1]\n\t\t7, 8, 0x10003, // [2]\n\t},\n\tNumStmt: [3]uint16{\n\t\t1, // 0\n\t\t1, // 1\n\t\t2, // 2\n\t},\n}\n';
+    const p = parseCoverInstrumented(out, 'x/calc.go');
+    expect(p.files.get('x/calc.go')).toEqual([
+      { startLine: 6, endLine: 6, startCol: 2, endCol: 11, stmts: 1, count: 0 },
+      { startLine: 7, endLine: 8, startCol: 3, endCol: 1, stmts: 2, count: 0 },
+      { startLine: 9, endLine: 9, startCol: 2, endCol: 14, stmts: 1, count: 0 },
+    ]);
   });
 
   it('finds functions and methods with their line ranges', () => {

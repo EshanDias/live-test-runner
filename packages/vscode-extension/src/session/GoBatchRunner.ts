@@ -99,6 +99,34 @@ export class GoBatchRunner implements IBatchRunner {
     return this._run({ ...options, filePaths: [...files] });
   }
 
+  /**
+   * Go source files created or edited that no test has run: their statements
+   * at 0 from Go's own instrumentation (`go tool cover`, nothing built or
+   * run), so a new file shows as 0% at once and an edited one keeps its totals right.
+   */
+  async countSources(files: string[], projectRoot: string): Promise<void> {
+    const go = files.filter((f) => f.endsWith('.go') && !f.endsWith('_test.go') && fs.existsSync(f));
+    if (!this._coverage || go.length === 0 || !(await this._ready(projectRoot))) { return; }
+    const store = this._coverage.store;
+    const untested = go.filter((f) => store.contributorsOf(f).length === 0);
+    if (untested.length === 0) { return; }
+    const generation = this._generation;
+    try {
+      const zeros = await this._runner(projectRoot, () => {}).staticZeroCoverage(untested);
+      if (generation !== this._generation) { return; }
+      const scope = await coverageScopeOf(this._coverage.projectConfig ?? { coverageScope: async () => undefined }, projectRoot);
+      const manifestDir = path.join(this._coverage.sessionDir, 'go-manifests');
+      const { files: counted } = measuredFiles(zeros as unknown as Record<string, IstanbulFileCoverage>, manifestDir, projectRoot, (fp) => scope.counts(fp));
+      for (const [fp, mf] of counted) {
+        if (store.contributorsOf(fp).length > 0) { continue; }
+        store.setMeasuredEntry(fp, { manifestPath: mf.manifestPath, counters: mf.counters, pct: calculate(mf.manifest, mf.counters) });
+      }
+      log.debug(`Counted ${counted.size} Go source file(s) for coverage (no test runs them yet)`);
+    } catch (err) {
+      log.debug(`Could not count ${untested.map((f) => path.basename(f)).join(', ')} for coverage: ${(err as Error).message}`);
+    }
+  }
+
   /** Test files whose package reaches the source file's package — from the last package list (nothing is run). */
   testFilesImporting(sourceFile: string, testFiles: string[], projectRoot: string): string[] {
     const graph = this._importers.get(projectRoot);
@@ -298,12 +326,12 @@ export class GoBatchRunner implements IBatchRunner {
         const { measured: n } = applyIstanbulCoverage(asIstanbul(coverage.merged), store, manifestDir, projectRoot, counts);
         log.debug(`${batch}: coverage — ${n} file(s) measured (one report for the batch)`);
       }
-      // Every file Go measured, at zero: what it shows once no test reaches it.
+      // Every file Go measured, at zero: what it shows once no test reaches it
+      // (under its tests' coverage until then — a deleted test file leaves it at 0%).
       let untested = 0;
       for (const [fp, mf] of measuredFiles(asIstanbul(coverage.zeros), manifestDir, projectRoot, counts).files) {
-        if (store.contributorsOf(fp).length > 0 || store.getEntry(fp)?.state === 'measured') { continue; }
         store.setMeasuredEntry(fp, { manifestPath: mf.manifestPath, counters: mf.counters, pct: calculate(mf.manifest, mf.counters) });
-        untested++;
+        if (store.contributorsOf(fp).length === 0) { untested++; }
       }
       if (untested) { log.debug(`${batch}: ${untested} file(s) no test reaches (0%)`); }
     } catch (err) {
