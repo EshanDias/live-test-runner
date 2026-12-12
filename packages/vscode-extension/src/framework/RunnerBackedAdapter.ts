@@ -246,7 +246,8 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
     const seenTestIds = new Map<string, number>();
 
     /** Results of suites themselves (Go tests with subtests): applied after their children. */
-    const suiteResults = fileResult.testCases.filter((tc) => tc.isSuite);
+    // Deepest first: a parent's own result is set after its child suites' (each bubbles up to its parent).
+    const suiteResults = fileResult.testCases.filter((tc) => tc.isSuite).sort((a, b) => b.ancestorTitles.length - a.ancestorTitles.length);
 
     for (const tc of fileResult.testCases) {
       if (tc.isSuite) { continue; }

@@ -50,8 +50,8 @@ with subtests is a suite with Go's own status). A module with tests is a
 project; nested modules and `go.work` modules are their own. Coverage follows
 the project's own coverage command (the first `go test` line with a coverage
 flag in its Makefile, Taskfile, justfile, scripts or CI workflow); covering tests
-and precise reruns come from per-test coverage recorded by a `TestMain` added at
-build time with `go test -overlay` (Go 1.23 or newer; nothing is written into the
+and precise reruns come from per-test coverage recorded by one call added to each
+test at build time with `go test -overlay` (Go 1.23 or newer; nothing is written into the
 project). Before a file has covering tests, a save reruns the packages whose
 tests import it. One `go test` per project, with `-p` set to the machine's budget.
 

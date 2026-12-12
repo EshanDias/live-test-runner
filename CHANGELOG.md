@@ -6,7 +6,7 @@ Repo changelog: one line per change. What users see is in [the extension's chang
 
 ### Added
 - Go: `GoRunner` / `GoAdapter` (`go test -json`, results per package placed in files by `scanGoTestFile`), `GoBatchRunner`, `goServices.ts`, `goDiscovery.ts`.
-- Go coverage as the project's own coverage command (`goCoverageSetup.ts`), per-test coverage via a `go test -overlay` `TestMain` hook (`goTraceHook.ts`).
+- Go coverage as the project's own coverage command (`goCoverageSetup.ts`), per-test coverage via `go test -overlay` copies of the test files with one hook call per test (`goTraceHook.ts`).
 - Go toolchain detection and the Go extension's test settings (`GoToolchains.ts`); settings `liveTestRunner.goPath`, `liveTestRunner.goTestArgs`; command **Select Go Toolchain**.
 - Go projects: modules with tests, nested modules, `go.work` modules, JS + Go in one folder (`goProjectsInFolder`, `projectFrameworks`).
 

@@ -50,8 +50,10 @@ export interface GoTestOutcome {
   output: string[];
   /** `t.Error` / `t.Fatal` text and panics (Go ≥ 1.24 marks them; older: everything of a failed test). */
   errors: string[];
-  /** Order of the `run` event (results keep Go's order). */
+  /** Order of the `run` event. */
   seq: number;
+  /** Order of the result event (Go finishes a parent after its subtests); undefined while running. */
+  endSeq?: number;
 }
 
 export interface GoPackageResult {
@@ -153,6 +155,7 @@ export class GoTestStream {
       case 'skip':
         t.status = ev.Action === 'pass' ? 'passed' : ev.Action === 'fail' ? 'failed' : 'skipped';
         t.elapsed = ev.Elapsed;
+        t.endSeq = this._seq++;
         this._on.onTestEnd?.(importPath, t);
         return;
     }
@@ -349,11 +352,11 @@ export function toFileResults(
   return out;
 }
 
-/** Children before their parents (Go reports a parent after its subtests), otherwise run order. */
+/** Go's own finishing order (a parent after its subtests); tests that never finished last, deepest first. */
 function order(a: GoTestOutcome, b: GoTestOutcome): number {
-  if (b.name.startsWith(a.name + '/')) { return 1; }
-  if (a.name.startsWith(b.name + '/')) { return -1; }
-  return a.seq - b.seq;
+  const ea = a.endSeq ?? Number.MAX_SAFE_INTEGER - a.name.split('/').length;
+  const eb = b.endSeq ?? Number.MAX_SAFE_INTEGER - b.name.split('/').length;
+  return ea - eb || a.seq - b.seq;
 }
 
 /** `    calc_test.go:10: msg` → `calc_test.go:10: msg` (Go indents t.Log lines by 4 per level; continuation lines keep theirs). */

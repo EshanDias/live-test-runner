@@ -572,6 +572,9 @@ function plainGoResults(workspace) {
 /** The extension's tree equals a plain `go test` run (by Go's own names: levels joined with `/`). */
 function checkMatchesPlainGo(api, t, workspace, label = 'results match plain go test', results = plainGoResults(workspace)) {
   const diffs = [];
+  // Subtest names that print a pointer address or the current time (testify's table cases) differ in every run.
+  const unstable = (name) => /0x[0-9a-f]{4,}|time\.Date\(/.test(name);
+  let skipped = 0;
   for (const [file, tests] of results) {
     const key = api.store.findFileKey(file);
     if (!key) { diffs.push(`${path.basename(file)}: not in the tree`); continue; }
@@ -579,9 +582,11 @@ function checkMatchesPlainGo(api, t, workspace, label = 'results match plain go 
     const got = new Map(nodes.map((n) => [n.fullName.split(' ').join('/'), n.status]));
     for (const [name, status] of tests) {
       if (got.get(name) === status) { continue; }
+      if (unstable(name)) { skipped++; continue; }
       diffs.push(`${path.basename(file)} ${name}: go test ${status} vs extension ${got.get(name) ?? 'missing'}`);
     }
   }
+  if (skipped) { t.info(`${skipped} subtest(s) whose names change from run to run (addresses, times) were not compared`); }
   t.check(`${label} (${results.size} files)`, results.size > 0 && diffs.length === 0, diffs.slice(0, 25).join('\n') || 'no files');
 }
 

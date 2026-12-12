@@ -8,7 +8,7 @@ import { asSetMode, goFunctions, goProfileToIstanbul, parseCoverInstrumented, pa
 import { coverageCommands, goCoverageSetup, parseCoverageFlags } from '../src/framework/go/goCoverageSetup';
 import { goWorkUses, hasGoTestFiles, isGoTestFile, nestedGoModules } from '../src/framework/go/goModules';
 import { buildTagsOf, GoModulePackages, parseGoList } from '../src/framework/go/goPackages';
-import { goTraceHookSource, readGoTrace, renameUserTestMain, writeGoOverlay, GO_HOOK_FILE } from '../src/framework/go/goTraceHook';
+import { goTraceHookSource, goTraceHookStub, instrumentGoTestFile, readGoTrace, writeGoOverlay, GO_HOOK_FILE } from '../src/framework/go/goTraceHook';
 import { goCandidates, goSupportsTrace, unsupportedGoReason, GoInfo } from '../src/framework/go/goToolchain';
 import { findTestProjects, goProjectsInFolder } from '../src/framework/projectDiscovery';
 import { projectFrameworks } from '../src/framework/frameworkRouting';
@@ -392,27 +392,41 @@ describe('go list', () => {
 });
 
 describe('the per-test coverage hook', () => {
-  it('generates a TestMain wrapping tests (or calling the user\'s renamed TestMain)', () => {
-    const own = goTraceHookSource('calc', 'p0', false);
-    expect(own).toMatch(/^package calc$/m);
-    expect(own).toMatch(/go:linkname ltrProcessCoverTestDir internal\/coverage\/cfile\.ProcessCoverTestDir/);
-    expect(own).toMatch(/os\.Exit\(m\.Run\(\)\)/);
-    expect(own).toMatch(/t\.Cleanup\(func\(\) \{ ltrEnd\(name\) \}\)/);
-    expect(goTraceHookSource('calc_test', 'p1', true)).toMatch(/ltrUserTestMain\(m\)/);
-    expect(renameUserTestMain('package x\n\nfunc TestMain(m *testing.M) {\n\tos.Exit(m.Run())\n}\n')).toBe('package x\n\nfunc ltrUserTestMain(m *testing.M) {\n\tos.Exit(m.Run())\n}\n');
+  it('inserts one call on each test\'s opening line (no wrapper: the test sees the same stack), names unnamed parameters, brackets examples', () => {
+    const src = 'package calc\n\nimport "testing"\n\nfunc TestA(t *testing.T) {\n\tt.Log("a")\n}\n\nfunc TestB(*testing.T) {}\n\nfunc Test_c(_ *testing.T) {\n}\n\nfunc FuzzD(f *testing.F) {}\n\nfunc ExampleE() {\n\t// Output:\n}\n\nfunc TestMain(m *testing.M) { m.Run() }\n\nfunc helper(t *testing.T) {}\n\nfunc BenchmarkF(b *testing.B) {}\n';
+    const out = instrumentGoTestFile(src)!;
+    expect(out.split('\n').length).toBe(src.split('\n').length);
+    expect(out).toContain('func TestA(t *testing.T) { ltrStart(t, "TestA");\n');
+    expect(out).toContain('func TestB(ltrT *testing.T) { ltrStart(ltrT, "TestB");}');
+    expect(out).toContain('func Test_c(ltrT *testing.T) { ltrStart(ltrT, "Test_c");\n');
+    expect(out).toContain('func FuzzD(f *testing.F) { ltrStart(f, "FuzzD");}');
+    expect(out).toContain('func ExampleE() { ltrStartEx("ExampleE"); defer ltrEndEx("ExampleE");\n');
+    expect(out).toContain('func TestMain(m *testing.M) { m.Run() }');
+    expect(out).toContain('func helper(t *testing.T) {}');
+    expect(out).toContain('func BenchmarkF(b *testing.B) {}');
+    expect(instrumentGoTestFile('package x\n\nfunc helper() {}\n')).toBeUndefined();
   });
 
-  it('writes the overlay (hook + renamed TestMain copy) and reads the trace index back', () => {
-    const proj = tree({ 'calc/main_test.go': 'package calc\nfunc TestMain(m *testing.M) {}\n' });
+  it('generates the hook (linkname to ProcessCoverTestDir, a Cleanup per test) and the external test package\'s stub', () => {
+    const hook = goTraceHookSource('calc', 'p0');
+    expect(hook).toMatch(/^package calc$/m);
+    expect(hook).toMatch(/go:linkname ltrProcessCoverTestDir internal\/coverage\/cfile\.ProcessCoverTestDir/);
+    expect(hook).toMatch(/c\.Cleanup\(func\(\) \{ ltrFinish\(name\) \}\)/);
+    expect(hook).not.toMatch(/TestMain/);
+    expect(goTraceHookStub('calc_test', 'example.com/m/calc')).toMatch(/go:linkname ltrStart example\.com\/m\/calc\.ltrStart/);
+  });
+
+  it('writes the overlay (hook, stub, instrumented test files; nothing in the project) and reads the trace index back', () => {
+    const proj = tree({ 'calc/a_test.go': 'package calc\n\nimport "testing"\n\nfunc TestA(t *testing.T) {}\n', 'calc/x_test.go': 'package calc_test\n\nimport "testing"\n\nfunc TestX(t *testing.T) {}\n' });
     const session = fs.mkdtempSync(path.join(os.tmpdir(), 'ltr go session '));
     const { overlay, keys } = writeGoOverlay(path.join(session, 'ov'), [
-      { dir: path.join(proj, 'calc'), packageName: 'calc', testMainFile: path.join(proj, 'calc/main_test.go') },
+      { dir: path.join(proj, 'calc'), importPath: 'example.com/m/calc', internalName: 'calc', xtestName: 'calc_test', testFiles: [path.join(proj, 'calc/a_test.go'), path.join(proj, 'calc/x_test.go')] },
     ]);
     const replace = JSON.parse(fs.readFileSync(overlay, 'utf8')).Replace as Record<string, string>;
     const realProj = fs.realpathSync.native(proj);
-    expect(Object.keys(replace).sort()).toEqual([path.join(realProj, 'calc', GO_HOOK_FILE), path.join(realProj, 'calc/main_test.go')].sort());
-    expect(fs.readFileSync(replace[path.join(realProj, 'calc/main_test.go')], 'utf8')).toMatch(/func ltrUserTestMain\(/);
-    expect(fs.existsSync(path.join(proj, 'calc', GO_HOOK_FILE))).toBe(false); // never in the project
+    expect(Object.keys(replace).map((k) => path.relative(realProj, k)).sort()).toEqual([path.join('calc', GO_HOOK_FILE), path.join('calc', 'a_test.go'), path.join('calc', 'x_test.go'), path.join('calc', 'zz_ltr_trace_hook_x_test.go')].sort());
+    expect(fs.readFileSync(replace[path.join(realProj, 'calc/x_test.go')], 'utf8')).toContain('ltrStart(t, "TestX");');
+    expect(fs.readdirSync(path.join(proj, 'calc')).sort()).toEqual(['a_test.go', 'x_test.go']); // never in the project
     const traceDir = path.join(session, 'trace');
     fs.mkdirSync(path.join(traceDir, 'p0'), { recursive: true });
     fs.writeFileSync(path.join(traceDir, 'p0', 'index.jsonl'), '{"t":"_init","p":"1.out","c":true}\n{"t":"TestA","p":"2.out","c":true}\n{"t":"cut');

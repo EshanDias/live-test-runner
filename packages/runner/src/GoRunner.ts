@@ -518,7 +518,7 @@ export class GoRunner extends CommandRunner {
           extra.push(...this.ldflagsArg());
         }
         // A package whose build fails in our hook is not the user's error: its result is held back and the run repeated without the hook.
-        const isHookFailure = (fr: FileRunResult) => hooked && /zz_ltr_trace_hook_test\.go|ltrUserTestMain|ltrProcessCoverTestDir/.test(fr.failureMessage ?? '');
+        const isHookFailure = (fr: FileRunResult) => hooked && /zz_ltr_trace_hook(_x)?_test\.go|ltrStart|ltrProcessCoverTestDir/.test(fr.failureMessage ?? '');
         const r = await this.execute(inv, this.baseArgs(inv, extra, setup.tags), {
           ...options,
           extraEnv,
@@ -602,21 +602,22 @@ export class GoRunner extends CommandRunner {
     return out;
   }
 
-  /** The packages of an invocation as hook targets (their package clause, their TestMain file). */
+  /** The packages of an invocation as hook targets (package clauses, test files). */
   private async hookPackages(inv: GoInvocation): Promise<GoHookPackage[]> {
     const pkgs = await this.packages();
     const out: GoHookPackage[] = [];
     for (const importPath of inv.filesByPkg.keys()) {
       const pkg = pkgs.byImportPath.get(importPath);
       if (!pkg) { continue; }
-      const files = testFilesOf(pkg);
-      const withMain = files.find((f) => scanGoFile(f)?.testMain);
-      const name = withMain
-        ? scanGoFile(withMain)!.packageName
-        : (pkg.TestGoFiles?.length || pkg.GoFiles?.length || pkg.CgoFiles?.length)
-          ? pkg.Name
-          : scanGoFile(files[0])?.packageName ?? `${pkg.Name}_test`;
-      out.push({ dir: pkg.Dir, packageName: name, ...(withMain ? { testMainFile: withMain } : {}) });
+      const hasInternal = !!(pkg.TestGoFiles?.length || pkg.GoFiles?.length || pkg.CgoFiles?.length);
+      const xtest = (pkg.XTestGoFiles ?? []).map((f) => path.join(pkg.Dir, f));
+      out.push({
+        dir: pkg.Dir,
+        importPath: pkg.ImportPath,
+        ...(hasInternal ? { internalName: pkg.Name } : {}),
+        ...(xtest.length > 0 ? { xtestName: scanGoFile(xtest[0])?.packageName || `${pkg.Name}_test` } : {}),
+        testFiles: testFilesOf(pkg),
+      });
     }
     return out;
   }

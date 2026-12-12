@@ -49,4 +49,19 @@ describe('Go subtests in the store', () => {
     expect([p.type, p.status, p.failureMessages]).toEqual(['suite', 'failed', ['p_test.go:12: after the subtests']]);
     expect(store.getSummary()).toMatchObject({ total: 1, passed: 1, failed: 0 });
   });
+
+  it('a parent passes after child suites that failed (testing.RunTests inside a test): deepest suite results first', () => {
+    const store = new ResultStore();
+    store.fileDiscovered(FILE, FILE, 'calc_test.go');
+    store.markFileRunning(FILE);
+    new Adapter('/tmp').applyFileResult(store, FILE, {
+      testFilePath: FILE, status: 'passed', consoleOutput: [],
+      testCases: [
+        { ancestorTitles: ['TestR', 'InTest'], title: 'Test', fullName: 'TestR InTest Test', status: 'failed', failureMessages: [] },
+        { ancestorTitles: [], title: 'TestR', fullName: 'TestR', status: 'passed', failureMessages: [], isSuite: true },
+        { ancestorTitles: ['TestR'], title: 'InTest', fullName: 'TestR InTest', status: 'failed', failureMessages: [], isSuite: true },
+      ],
+    });
+    expect(store.getNode(makeNodeId(FILE, [], 'TestR'))?.status).toBe('passed');
+  });
 });

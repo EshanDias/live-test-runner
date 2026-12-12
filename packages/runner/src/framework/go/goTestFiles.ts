@@ -63,7 +63,7 @@ export interface GoTestFileInfo {
 }
 
 type TokKind = 'ident' | 'string' | 'rune' | 'number' | 'punct' | 'comment';
-interface Tok { kind: TokKind; text: string; line: number; value?: string }
+export interface Tok { kind: TokKind; text: string; line: number; value?: string; /** Offset in the source. */ pos: number }
 
 /** Go source → tokens (comments kept: example output comments matter). */
 export function tokenizeGo(src: string): Tok[] {
@@ -78,7 +78,7 @@ export function tokenizeGo(src: string): Tok[] {
     if (c === '/' && src[i + 1] === '/') {
       const end = src.indexOf('\n', i);
       const stop = end < 0 ? n : end;
-      toks.push({ kind: 'comment', text: src.slice(i, stop), line });
+      toks.push({ kind: 'comment', text: src.slice(i, stop), line, pos: i });
       i = stop;
       continue;
     }
@@ -86,7 +86,7 @@ export function tokenizeGo(src: string): Tok[] {
       const end = src.indexOf('*/', i + 2);
       const stop = end < 0 ? n : end + 2;
       const text = src.slice(i, stop);
-      toks.push({ kind: 'comment', text, line });
+      toks.push({ kind: 'comment', text, line, pos: i });
       for (const ch of text) { if (ch === '\n') { line++; } }
       i = stop;
       continue;
@@ -98,14 +98,14 @@ export function tokenizeGo(src: string): Tok[] {
       while (i < n && src[i] !== '"' && src[i] !== '\n') { i += src[i] === '\\' ? 2 : 1; }
       i++;
       const text = src.slice(start, Math.min(i, n));
-      toks.push({ kind: 'string', text, line: startLine, value: unquote(text) });
+      toks.push({ kind: 'string', text, line: startLine, value: unquote(text), pos: start });
       continue;
     }
     if (c === '`') {
       const end = src.indexOf('`', i + 1);
       const stop = end < 0 ? n : end + 1;
       const text = src.slice(i, stop);
-      toks.push({ kind: 'string', text, line, value: text.slice(1, -1).replace(/\r/g, '') });
+      toks.push({ kind: 'string', text, line, value: text.slice(1, -1).replace(/\r/g, ''), pos: i });
       for (const ch of text) { if (ch === '\n') { line++; } }
       i = stop;
       continue;
@@ -115,22 +115,22 @@ export function tokenizeGo(src: string): Tok[] {
       i++;
       while (i < n && src[i] !== "'" && src[i] !== '\n') { i += src[i] === '\\' ? 2 : 1; }
       i++;
-      toks.push({ kind: 'rune', text: src.slice(start, i), line });
+      toks.push({ kind: 'rune', text: src.slice(start, i), line, pos: start });
       continue;
     }
     if (/[A-Za-z_À-￿]/.test(c)) {
       const start = i;
       while (i < n && /[A-Za-z0-9_À-￿]/.test(src[i])) { i++; }
-      toks.push({ kind: 'ident', text: src.slice(start, i), line });
+      toks.push({ kind: 'ident', text: src.slice(start, i), line, pos: start });
       continue;
     }
     if (/[0-9]/.test(c)) {
       const start = i;
       while (i < n && /[0-9A-Za-z_.]/.test(src[i])) { i++; }
-      toks.push({ kind: 'number', text: src.slice(start, i), line });
+      toks.push({ kind: 'number', text: src.slice(start, i), line, pos: start });
       continue;
     }
-    toks.push({ kind: 'punct', text: c, line });
+    toks.push({ kind: 'punct', text: c, line, pos: i });
     i++;
   }
   return toks;

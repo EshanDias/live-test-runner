@@ -12,7 +12,7 @@ flowchart TD
   measure -->|Jest| ours["Jest's own coverage<br/>(babel-jest / v8) per test file"]
   measure -->|Vitest| v8["Vitest's provider<br/>istanbul JSON"]
   measure -->|pytest| cov["coverage.py via our plugin<br/>istanbul-shaped JSON"]
-  measure -->|Go| gocov["go test -cover (project's own flags)<br/>per-test profiles via -overlay TestMain"]
+  measure -->|Go| gocov["go test -cover (project's own flags)<br/>per-test profiles via -overlay test-file copies"]
   ours --> store
   v8 --> store
   cov --> store
@@ -57,6 +57,14 @@ flowchart TD
 9. **Editing (C6).** `MeasuredLines` keeps the text each measurement was taken on and matches the editor's lines to it: common prefix and suffix, then a longest-common-subsequence match of the middle. Indentation must match exactly, while inner spacing is ignored. Moved code loses its bars. When less than half the measured lines remain, the file shows no bars until measured again.
 10. **Saving (C7).** The file becomes `measured-stale` (grey tint) until its tests have measured the new version: the save's rerun, or the refresh after it.
 11. **No coverage package (C9).** The runner reports why coverage is off; the store keeps the reason and the Coverage tab shows it with what to install.
+
+### Go (C20, C21)
+
+1. **What counts.** `goCoverageSetup` reads the first `go test` line with a coverage flag in the module's Makefile / Taskfile / justfile / scripts / CI workflows. Its `-coverpkg`, `-covermode` and tags apply; a value that is a variable (`$(PKGS)`) is logged and Go's default used; the user's own `-coverpkg` / `-covermode` in `liveTestRunner.goTestArgs` or `go.testFlags` win. Without one: `go test -cover` (each package by its own tests). Packages without tests are measured once per session (`countUntested`: `go test -cover` on them, nothing runs) so they count at 0, as Go's own report shows them.
+2. **Per test (Go ≥ 1.23).** Go has no per-test coverage, and `runtime/coverage` refuses to work inside a test binary before it exits (its meta-data hash is computed at exit). Each batch therefore builds with `go test -overlay` (files in the session folder, never in the project): every test file is replaced, for that build only, by a copy with one call after each top-level test's opening brace, on the same line (`ltrStart(t, "TestX");`; examples get a start call and a `defer`). There is no wrapper function, so a test sees the stack it sees under plain `go test` (zap's caller-skip and stack-trace tests depend on that) and lines don't move. A hook file per package (`zz_ltr_trace_hook_test.go`) clears the counters when a test starts (`coverage.ClearCounters`, needs `-covermode=atomic`) and registers a `t.Cleanup` (after the test's subtests, parallel ones included; Skip, Fatal and panics too) that writes a text profile through the toolchain's own `internal/coverage/cfile.ProcessCoverTestDir`, reached with `go:linkname` (`-ldflags=-checklinkname=0`, merged with the user's `-ldflags`). An external test package gets a stub whose functions are linknamed to the package's hook (one shared state). Zero rows are dropped except in the first profile (`_init`: package init and `TestMain` set-up). Overlay keys are real paths (Go reads `/private/var`, not `/var`). If the hook ever fails to compile, the batch is run again without it and covering tests are off for that project for the session.
+3. **Parallel tests.** Counters are cleared only when no test is in flight; each profile holds everything since the last clear, so a test may be credited with another's lines (more reruns, never fewer). A profile that ends a window is marked `c` in `index.jsonl`; `_init` plus the closing profiles add up to the package's coverage.
+4. **Into the store.** Each test file's contribution is the union of its tests' profiles plus its package's `_init` (`replaceContribution`), counts shown in set mode when the project measures in set mode. Trace records: a `T` record per top-level test, an `H` (`hk: 'file'`) record per test file for `_init`. Every measured file also gets a zero entry under its contributions, so a deleted test file leaves it at 0%. Without the hook (Go < 1.23) a batch writes one merged `-coverprofile`.
+5. **New and edited files (C15).** `GoBatchRunner.countSources` runs `go tool cover -mode=set -var=GoCover <file>` (Go's own instrumentation of one file; nothing built or run) and reads its `Pos` / `NumStmt` arrays: the same blocks a profile has, at zero.
 
 ## Design decisions
 

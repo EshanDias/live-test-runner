@@ -73,7 +73,7 @@ export { GoEvent, GoTestStream, GoPackageResult, GoTestOutcome, goTreeOf, toFile
 export { goLevels, goTestName, goRunPattern, goSkipPattern, quoteMeta } from './framework/go/goNames';
 export { GoProfile, GoProfileBlock, GoIstanbulFile, parseGoProfile, asSetMode, goProfileToIstanbul, goFunctions, parseCoverInstrumented } from './framework/go/goCoverProfile';
 export { GoCoverageSetup, goCoverageSetup, coverageCommands, parseCoverageFlags } from './framework/go/goCoverageSetup';
-export { GO_HOOK_FILE, GO_TRACE_ENV, goTraceHookSource, renameUserTestMain, writeGoOverlay, readGoTrace, GoTraceRecord, GoHookPackage } from './framework/go/goTraceHook';
+export { GO_HOOK_FILE, GO_HOOK_STUB_FILE, GO_TRACE_ENV, goTraceHookSource, goTraceHookStub, instrumentGoTestFile, writeGoOverlay, readGoTrace, GoTraceRecord, GoHookPackage } from './framework/go/goTraceHook';
 export { IgnoredName, jestIgnorePattern, vitestIgnorePattern, pytestIgnoreEnv } from './ignoredTests';
 export { nodeIdFor, nodeIdsFor, isTemplateName } from './framework/pytest/pytestNodeIds';
 export { LTR_PYTEST_SOURCE } from './framework/pytest/ltrPytestSource';
