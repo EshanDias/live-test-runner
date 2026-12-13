@@ -38,6 +38,8 @@ What the feature must do, and how we check it does. For the plain-language descr
 | P18 | Run `.py` tests of a JS + pytest folder with pytest only and the rest with the JS framework; a `.py` save reruns pytest only | `mixed-js-python` |
 | P19 | Without a usable Python, still run the JS tests and say why the Python ones don't run | `mixed-js-python` |
 | P20 | Stop every framework's processes on Stop | `mixed-stop`, `mixed-js-python` |
+| P21 | Make one project per Go module with tests (`go.mod`), one per module nested in it, and one per `go.work` module with tests; a module without tests is none | `go-monorepo`, `go-full-run`; unit: `go.test.ts` |
+| P22 | Run `_test.go` files of a JS folder that is also a Go module with Go and the rest with the JS framework; a `.go` save reruns Go only, a `.js` save the JS framework only | `mixed-js-go` |
 
 ## Out of scope
 

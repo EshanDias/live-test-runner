@@ -37,6 +37,7 @@ Every scope (file, suite, test) has a `ScopedOutput { lines, capturedAt }`. `cap
 | Jest | Console output per file only | A whole-file run sets the file's output. A scoped rerun (`--testNamePattern`) sets that scope's output and keeps the file's full output (R5) |
 | Vitest | Each console entry with its `scope` and `scopeName` | Every test that ran gets exactly its own lines, possibly none; a suite gets its hooks' lines; a whole-file run gives the file every line |
 | pytest | Per test from the plugin | Each test its own output; the file all of it |
+| Go | Per test from `go test -json` output events (frame lines left out) | Each test its own output; output outside tests (`TestMain`, `init`) is the file's |
 
 Output is never copied from a file into its tests (G7). Copying would show lines the test didn't print.
 
@@ -55,6 +56,6 @@ The extension host and the webviews talk through `postMessage`. The main message
 
 ## Testing
 
-- e2e: `vitest-output`, `basic-on-save`, `basic-full-run`, `vitest-full-run`, `pytest-full-run`, `commands`.
+- e2e: `vitest-output`, `basic-on-save`, `basic-full-run`, `vitest-full-run`, `pytest-full-run`, `go-full-run`, `commands`.
 - Unit: `resultStore`.
 - Gaps: the webview's rendering (R1, R8) can't be read from the e2e host; the checks stop at the messages the views are sent.

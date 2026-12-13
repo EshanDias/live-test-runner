@@ -1,11 +1,11 @@
 # Monorepos and mixed frameworks
 
-**In one line:** each test project in the window is found on its own (packages of a monorepo, folders of a multi-root workspace, Python services), and a project that uses two frameworks runs each test file with the right one.
+**In one line:** each test project in the window is found on its own (packages of a monorepo, folders of a multi-root workspace, Python services, Go modules), and a project that uses two frameworks runs each test file with the right one.
 
 | | |
 |---|---|
-| **Who it is for** | Teams with several packages or services, or a project moving from Jest to Vitest, or a JS front end next to Python |
-| **Frameworks** | Jest, Vitest and pytest, in any combination; Angular workspaces (one project each, its apps and libraries inside) |
+| **Who it is for** | Teams with several packages or services, or a project moving from Jest to Vitest, or a JS front end next to Python or Go |
+| **Frameworks** | Jest, Vitest, pytest and Go, in any combination; Angular workspaces (one project each, its apps and libraries inside) |
 | **Requirements** | [Monorepos and mixed frameworks: requirements](../requirements/projects.md) |
 | **How it is built** | [Monorepos and mixed frameworks: design](../development/design/projects.md) |
 
@@ -13,7 +13,7 @@
 
 ## The problem
 
-Real repositories are rarely one project with one framework. A monorepo has a package per team, each with its own config. A migration leaves Jest and Vitest side by side. A front end lives next to a Python API. Most test tools assume one root and one framework.
+Real repositories are rarely one project with one framework. A monorepo has a package per team, each with its own config. A migration leaves Jest and Vitest side by side. A front end lives next to a Python or Go API. Most test tools assume one root and one framework.
 
 ## What Live Test Runner does
 
@@ -29,6 +29,9 @@ When you open the window, every test project is detected. None runs until you st
 | A uv workspace without a pytest config at its root | One project per member that has tests, each using the workspace's shared `.venv` |
 | Python services side by side, each with its own `.venv` | One project per service, each with its own environment |
 | A JS folder with a Python subfolder that configures pytest (`backend/`) | Two projects |
+| A Go module (`go.mod`) with `_test.go` files | One project; a module nested inside it is a project of its own (`go test ./...` stops there too) |
+| A Go workspace (`go.work`) | One project per module it uses that has tests |
+| A JS folder that is also a Go module (`package.json` and `go.mod` side by side) | One project running both |
 | A multi-root workspace | Each folder by the rules above |
 
 ### Working with several projects
@@ -49,7 +52,7 @@ A project with a Jest config and its own `vitest.config.*` (a migration in progr
 
 An **Angular workspace** (`angular.json`) is one project: each of its apps and libraries runs with `ng test <name>`, and the sidebar groups the files by them.
 
-A JS project that also configures pytest runs `.py` tests with pytest and the rest with Jest or Vitest. The sidebar groups files by framework, and the status bar splits the counts (`Jest 12 · pytest 30`).
+A JS project that also configures pytest runs `.py` tests with pytest and the rest with Jest or Vitest. The sidebar groups files by framework, and the status bar splits the counts (`Jest 12 · pytest 30`). A JS project whose folder is also a Go module runs `_test.go` files with Go the same way.
 
 ### Example
 
@@ -63,11 +66,13 @@ A pnpm monorepo has `web` (Vitest), `api` (Jest) and `services/billing` (pytest)
 | `liveTestRunner.projectRoot` | `""` | Pin the window to one folder (also **Select Project Root**) |
 | `liveTestRunner.frameworks` | `{}` | Glob → `"jest"` / `"vitest"`: which framework runs those test files |
 | `liveTestRunner.pythonPath` | `""` | The Python that runs pytest. Empty: the one you picked, else the project's own environment |
+| `liveTestRunner.goPath` | `""` | The `go` that runs Go tests (or a GOROOT folder). Empty: the Go extension's `go.alternateTools` / `go.goroot`, then `PATH`, then the usual install folders |
 
 ## Good to know
 
 - A `vitest` dependency or a `vite.config.*` alone doesn't make a Jest project mixed. It needs a Vitest config of its own, or the setting.
 - The Python environment is found without activating anything: the project's `.venv` / `venv`, its poetry or pipenv environment, or the Python extension's choice. A chip under Start shows which one runs, and clicking it picks another.
+- Go is found the same way, without installing anything: the chip shows the Go version; clicking it opens **Select Go Toolchain** (for this window's session; `liveTestRunner.goPath` keeps a choice).
 
 ## Related
 

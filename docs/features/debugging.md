@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Who it is for** | Anyone stepping through a failing test |
-| **Frameworks** | Jest (including Create React App), Vitest, Angular, pytest (needs the Python Debugger extension) |
+| **Frameworks** | Jest (including Create React App), Vitest, Angular, pytest (needs the Python Debugger extension), Go (needs the Go extension) |
 | **Requirements** | [Debugging: requirements](../requirements/debugging.md) |
 | **How it is built** | [Debugging: design](../development/design/debugging.md) |
 
@@ -25,6 +25,7 @@ Click `▷ Debug` above a test or a `describe` / class. The extension builds the
 | Vitest | Node debugger running Vitest's CLI, one file at a time, with no test timeouts while you're paused. Worker processes attach automatically |
 | Angular | Node debugger running the project's Angular CLI (`ng test <project>`) for that file and test, worker processes attached |
 | pytest | The Python Debugger (`debugpy`) running `python -m pytest <test id>` with the project's own Python |
+| Go | The Go extension's Delve debugger in test mode on the test's package, with `-test.run` selecting the test (a subtest: its parent and it) |
 
 Set breakpoints in the test or in the code it calls before clicking. The run is a plain framework run, so what you see is what the framework does without Live Test Runner.
 
@@ -36,6 +37,7 @@ Set breakpoints in the test or in the code it calls before clicking. The run is 
 
 - `▷ Debug` works whether or not testing is on.
 - **pytest needs the Python Debugger extension** (`ms-python.debugpy`). Without it, a message offers to install it and nothing starts.
+- **Go needs the Go extension** (`golang.go`), which runs Delve. Without it, a message offers to install it and nothing starts.
 - Your test script's flags apply (`--config`, `--resetMocks`, Node options such as Jest's ESM mode).
 - Jest and Vitest pick the test by a name pattern, so tests whose names overlap can run together.
 - Jest and Vitest output (results, `console.log`) appears in the **Debug Console**. The test starts straight away, however long your terminal's shell takes to start.

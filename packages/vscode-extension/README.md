@@ -14,7 +14,7 @@
 
 > Save a file. Tests run. Results appear inline. No terminal. No config.
 
-> **Works with Jest (incl. Create React App), Vitest, Angular and pytest** — zero config.
+> **Works with Jest (incl. Create React App), Vitest, Angular, pytest and Go** — zero config.
 
 🌐 **[Website](https://eshandias.github.io/live-test-runner/)** · 📖 **[Read the full guide](https://eshandias.github.io/live-test-runner/guide/)** — or run **Live Test Runner: Open Guide** in VS Code.
 
@@ -24,12 +24,12 @@
 
 ## Quick Start
 
-1. Open a Jest, Vitest, Angular or pytest project in VS Code
+1. Open a Jest, Vitest, Angular, pytest or Go project in VS Code
 2. Click the **beaker icon** in the Activity Bar
 3. Click **▶ Start Testing**
 4. Save any file — only the tests it affects rerun
 
-> No config, no extra installs. The framework (and, for pytest, the virtual environment) is detected from your project.
+> No config, no extra installs. The framework (and, for pytest, the virtual environment; for Go, the toolchain) is detected from your project.
 >
 > Needs VS Code 1.82 or newer.
 
@@ -45,7 +45,7 @@
 - 📊 **Coverage** — green / amber / red bars per line; hover a line to see which tests ran it. Always the current numbers: delete a test or a file and they follow. The bars never shift your code and follow your edits; hide them with the 👁 button in the editor title.
 - 🔍 **Results panel** — test list · console output (per test) · failures with the diff and location · **Copy for AI** (the failure with the test's code, for pasting into a chat).
 - 🤖 **Your AI assistant uses it** — Copilot, Cursor, Claude Code, Codex and Gemini CLI read failures, output and coverage themselves and rerun the tests their change affects. **✨ Fix with AI** on any failing test; failures also show in the Problems panel.
-- 🗂 **Monorepos and multi-root workspaces** — every package (or Python service / uv workspace member) is a project, each with its own `.venv` or the shared one; switch between them, run several at once.
+- 🗂 **Monorepos and multi-root workspaces** — every package (or Python service / uv workspace member / Go module) is a project, each with its own `.venv` or the shared one; switch between them, run several at once.
 - ⏱ **Timeline Debugger** *(planned, not available yet)* — step through a finished test line by line.
 
 ![A failed test: the reason after its failing line; hover for the full message, Show diff, Open in Results, Dismiss](resources/images/failure-on-line.png)
@@ -54,12 +54,13 @@
 
 ---
 
-## Jest, Vitest, Angular and pytest
+## Jest, Vitest, Angular, pytest and Go
 
 - **Jest** (incl. Create React App) and **Vitest** — any UI framework: React, Vue, Svelte, Astro, Angular… if Jest or Vitest runs it, it works.
 - **Angular** 21+ (Vitest through `ng test`) — apps and libraries of a workspace; results, per-test output, coverage (with `@vitest/coverage-v8`), ▶ Run / ▷ Debug. Nothing written into the project (no `.angular/` cache).
 - **Both in one project** (migrating?) — each test file runs with its own framework; the tree groups them. Override with `liveTestRunner.frameworks`.
 - **pytest** (≥ 7, Python ≥ 3.12) — runs in your project's own `.venv` / poetry / pipenv env — the Explorer shows which one (`🐍 Python 3.12 · .venv · pytest 9.1`); click it to pick another. Same results as `pytest` in your terminal, per-test output, ▶ Run / ▷ Debug, coverage via `coverage` (no pytest-cov needed).
+- **Go** (≥ 1.21) — your own `go`, with the Go extension's test flags, build tags and environment (`🐹 Go 1.27`; click to pick another). Same results as `go test`, subtests included, per-test output, ▶ Run / ▷ Debug (with the Go extension), coverage measured as your Makefile / CI measures it, and saves rerun only the tests that ran the code (Go ≥ 1.23).
 - **Nothing is written into your project** — no installs, no config changes, no cache or coverage files. (Update snapshot rewrites a snapshot only when you confirm it.)
 
 ![Monorepo: the project switcher, two packages running](resources/images/monorepo-switcher.png)
@@ -94,6 +95,7 @@ Then just ask: *"use Live Test Runner to fix the failing tests"*. The extension 
 | `Select Project` | Switch the project shown (same as the Explorer's switcher) |
 | `Select Project Root` | Pin Live Test Runner to one folder (or back to all projects) |
 | `Select Python Interpreter` | pytest projects: choose the Python environment that runs the tests (remembered per project) |
+| `Select Go Toolchain` | Go projects: choose the `go` that runs the tests (for this session; `goPath` keeps it) |
 | `Stop All Projects` | Stop every running project |
 | `Show Logs` | Open the extension log (filter by level) |
 | `Show Test Output` | Open the raw test-runner output |
@@ -110,7 +112,7 @@ Then just ask: *"use Live Test Runner to fix the failing tests"*. The extension 
 ## Troubleshooting
 
 - **Output → "Live Test Runner"** — what the extension did: one line per run, warnings when something falls back. Set the level to **Debug** (⚙ in the Output panel) for details.
-- **Output → "Live Test Runner: Test Output"** — exactly what Jest / Vitest / pytest printed.
+- **Output → "Live Test Runner: Test Output"** — exactly what Jest / Vitest / pytest / Go printed.
 - Reporting a bug? Run **Copy Diagnostic Report** and attach it.
 
 ---
@@ -131,6 +133,8 @@ All settings under `liveTestRunner.*`.
 | `vitestIncludeBrowserProjects` | `false` | Also run Vitest browser-mode projects (need Playwright / WebdriverIO browsers) |
 | `pythonPath` | `""` | pytest: the Python that runs the tests; empty = automatic (selected interpreter, the project's venv, the Python extension's, PATH) |
 | `pytestArgs` | `[]` | pytest: extra arguments for every run, e.g. `["-m", "not slow"]` (your `addopts` already apply) |
+| `goPath` | `""` | Go: the `go` binary (or a GOROOT folder); empty = automatic (the Go extension's setting, PATH, the usual install folders) |
+| `goTestArgs` | `[]` | Go: extra `go test` flags, e.g. `["-race"]` (the Go extension's `go.testFlags` already apply) |
 | `onSaveDebounceMs` | `300` | Debounce delay after save (ms) |
 | `speed` | `balanced` | Where test runs start: `full`, `balanced`, `light` (cool and quiet); runs adapt to how busy your machine is |
 | `speedStrict` | `false` | Keep runs exactly at the `speed` level |
@@ -155,21 +159,19 @@ All settings under `liveTestRunner.*`.
 ## Supported frameworks
 
 <!-- matrix:start -->
-| Feature | Jest | CRA | Vitest | Angular | pytest |
-|---|---|---|---|---|---|
-| Run & pass/fail | ✅ | ✅ | ✅ | ✅ Angular 21+ (`ng test`, Vitest runner) | ✅ pytest ≥ 7, Python ≥ 3.12 |
-| ▶ Run / ▷ Debug one test or suite | ✅ | ✅ | ✅ | ✅ | ✅ by node id; Debug needs the Python Debugger extension |
-| Rerun a saved test file | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Logs / console output | ✅ per file | ✅ per file | ✅ per test | ✅ per test | ✅ per test (stdout, stderr, logging) |
-| Coverage (gutter, hover) — the numbers your own coverage command reports | ✅ Babel or `coverageProvider: 'v8'` | ✅ | ✅ needs `@vitest/coverage-v8` (or `-istanbul`) | ✅ needs `@vitest/coverage-v8` | ✅ needs `coverage` (pytest-cov not needed) |
-| Live per-file progress | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Rerun tests related to a saved source file | ✅ | ✅ | ✅ only the tests that ran it (execution trace); `vitest related` when the trace is off | ✅ the test files that import it (relative imports); all of its project otherwise | ✅ only the tests that ran it (coverage contexts); importing test files before that |
-| Monorepo / multi-project (project switcher) | ✅ one project per package; a root `projects` config stays one | 🟡 a CRA app is detected as a package (not e2e-tested) | ✅ one project per package; `test.projects` stays one, grouped by name | ✅ one project per workspace; its apps and libraries run with `ng test <name>`, grouped by name | ✅ one project per uv workspace member with tests; a root pytest config stays one |
-| Mixed Jest + Vitest in one project | ✅ each test file runs with its own framework | — | ✅ | — | — |
-| JS + Python in one folder | ✅ one project runs Jest / Vitest and pytest | 🟡 not e2e-tested | ✅ | 🟡 not e2e-tested | ✅ a `.py` save reruns pytest only, a `.js` save the JS framework only |
-| Execution trace / "covering tests" | ✅ | ✅ | ✅ Vitest ≥ 3 (incl. `vitest.workspace` files); not in browser mode | ⏳ planned | ✅ from coverage.py contexts (needs `coverage`) |
-| UI components (`.vue`, `.svelte`, `.astro`, `.marko`): save reruns, trace, coverage | ✅ through the project's transformer (vue-jest, svelte-jester…) | — (React is plain JS) | ✅ through the project's Vite plugins | ✅ templates (`templateUrl`) rerun their component's tests; coverage includes templates | — |
-| Timeline debugger | ⏳ planned | ⏳ planned | ⏳ planned | ⏳ planned | ⏳ planned |
+| Feature | Jest (incl. Create React App) | Vitest (incl. Angular's `ng test`) | pytest | Go (`go test`) |
+|---|---|---|---|---|
+| Run & pass/fail | ✅ | ✅ Vitest 3+ (1–2: results only); Angular 21+ through `ng test` | ✅ pytest ≥ 7, Python ≥ 3.12 | ✅ Go ≥ 1.21, subtests and examples included |
+| ▶ Run / ▷ Debug one test or suite | ✅ | ✅ | ✅ by node id; Debug needs the Python Debugger extension | ✅ by `-run` pattern; Debug needs the Go extension |
+| Rerun a saved test file | ✅ | ✅ | ✅ | ✅ |
+| Console output | ✅ per file | ✅ per test | ✅ per test (stdout, stderr, logging) | ✅ per test (`fmt.Print`, `t.Log`) |
+| Coverage (gutter, hover) | ✅ | ✅ needs `@vitest/coverage-v8` (or `-istanbul`) | ✅ needs `coverage` (pytest-cov not needed) | ✅ as the project's own coverage command (`-coverpkg`, `-covermode`) |
+| Live per-file progress | ✅ | ✅ | ✅ | ✅ per package |
+| Rerun tests related to a saved source file | ✅ only the tests that ran it | ✅ only the tests that ran it (`vitest related` when the trace is off; Angular: the test files that import it) | ✅ only the tests that ran it; importing test files before that | ✅ only the tests that ran it (Go ≥ 1.23); importing packages before that |
+| Monorepo / multi-project (project switcher) | ✅ one project per package; a root `projects` config stays one (CRA apps: not e2e-tested) | ✅ one project per package; `test.projects` stays one; Angular: one per workspace | ✅ one project per uv workspace member with tests | ✅ one project per module with tests; nested and `go.work` modules are their own |
+| Mixed frameworks in one project | ✅ with Vitest, pytest or Go: each test file runs with its own framework | ✅ with Jest, pytest or Go (Angular: not e2e-tested) | ✅ next to Jest or Vitest: a `.py` save reruns pytest only | ✅ next to Jest or Vitest: a `.go` save reruns Go only |
+| Covering tests (hover, precise reruns) | ✅ | ✅ Vitest ≥ 3, not in browser mode; Angular ⏳ planned | ✅ from coverage.py contexts (needs `coverage`) | ✅ per top-level test (Go ≥ 1.23) |
+| Timeline debugger | ⏳ planned | ⏳ planned | ⏳ planned | ⏳ planned |
 <!-- matrix:end -->
 
 Vitest 3+ is fully supported (1–2: results only). Jest's ESM mode is picked up from your test script or `.npmrc`. Full details: [the guide](https://eshandias.github.io/live-test-runner/guide/).
@@ -183,13 +185,14 @@ Vitest 3+ is fully supported (1–2: results only). Jest's ESM mode is picked up
 - Test-level granularity and per-test console logs are only available after the background trace pass completes for a file; whole-file reruns are used as fallback
 - Vitest: the execution trace needs Vitest ≥ 3 and is off for browser-mode projects — saving a source file then reruns the test files that import it (`vitest related`)
 - pytest with `-s` / `--capture=no` in `addopts`: test output goes to the Test Output channel, not to each test
+- Go: a panic stops the package's tests — the ones after it show as failed ("Did not run"); covering tests are per top-level test (a subtest reruns with its parent)
 - Vue components under Jest: coverage counts the `<script>` block only, as `jest --coverage` does (vue-jest maps only that); template lines still show their covering tests
 
 ---
 
 ## Privacy
 
-No telemetry. No accounts. Live Test Runner makes no network calls and calls no AI service (your AI assistant reads results only when it asks, see the policy): it runs your own Jest, Vitest, Angular or pytest locally and keeps its cache on your machine (clear it any time with **Clear All Cached Data**). It is MIT-licensed and open source, so your security team can review it. Links, such as those in the built-in guide, open in your browser only when you click them.
+No telemetry. No accounts. Live Test Runner makes no network calls and calls no AI service (your AI assistant reads results only when it asks, see the policy): it runs your own Jest, Vitest, Angular, pytest or Go locally and keeps its cache on your machine (clear it any time with **Clear All Cached Data**). It is MIT-licensed and open source, so your security team can review it. Links, such as those in the built-in guide, open in your browser only when you click them.
 
 Your own tests, and VS Code itself, may use the network; that is not the extension. What it keeps, and what it shares only when you click: the [privacy policy](https://github.com/EshanDias/live-test-runner/blob/main/PRIVACY.md).
 

@@ -1,6 +1,6 @@
 # Live Test Runner documentation
 
-Live Test Runner is a VS Code extension that reruns the tests affected by each save and shows the results in the editor, for Jest, Vitest, Angular and pytest.
+Live Test Runner is a VS Code extension that reruns the tests affected by each save and shows the results in the editor, for Jest, Vitest, Angular, pytest and Go.
 
 The docs come in three kinds. Pick the one for your question:
 
@@ -22,7 +22,7 @@ What each feature is for, how it behaves, and its limits. No code knowledge need
 - [Results panel](features/results-panel.md): results, console output and failures per test
 - [Coverage](features/coverage.md): bars on every line, and the tests that ran it
 - [Debugging](features/debugging.md): `▷ Debug` one test with breakpoints
-- [Monorepos and mixed frameworks](features/projects.md): many projects in one window, Jest + Vitest + pytest side by side
+- [Monorepos and mixed frameworks](features/projects.md): many projects in one window, Jest + Vitest + pytest + Go side by side
 - [AI assistants](features/ai-assistants.md): Copilot, Cursor and terminal agents read live results and rerun tests themselves
 
 ## Requirements

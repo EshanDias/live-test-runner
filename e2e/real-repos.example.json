@@ -1,5 +1,5 @@
 {
-  "$comment": "Copy to e2e/real-repos.local.json (gitignored) and point the paths at your own clones. Paths are relative to reposDir, which is relative to this file. kind: jest | cra | vitest | components | pytest. heavy: only with --all or by name. Python repos need their own .venv. The originals are never modified: each run works on a copy.",
+  "$comment": "Copy to e2e/real-repos.local.json (gitignored) and point the paths at your own clones. Paths are relative to reposDir, which is relative to this file. kind: jest | cra | vitest | components | pytest | go. heavy: only with --all or by name. Python repos need their own .venv. The originals are never modified: each run works on a copy.",
   "reposDir": "../../test-repos",
   "repos": {
     "jest-dom":               { "path": "jest/jest-dom", "kind": "jest" },
@@ -16,6 +16,12 @@
     "click":                  { "path": "python/click", "kind": "pytest" },
     "httpx":                  { "path": "python/httpx", "kind": "pytest" },
     "erdantic":               { "path": "python/erdantic", "kind": "pytest" },
-    "pytest":                 { "path": "python/pytest", "kind": "pytest", "heavy": true }
+    "pytest":                 { "path": "python/pytest", "kind": "pytest", "heavy": true },
+    "chi":                    { "path": "go/chi", "kind": "go" },
+    "cobra":                  { "path": "go/cobra", "kind": "go" },
+    "testify":                { "path": "go/testify", "kind": "go" },
+    "gin":                    { "path": "go/gin", "kind": "go" },
+    "zap":                    { "path": "go/zap", "kind": "go" },
+    "viper":                  { "path": "go/viper", "kind": "go", "heavy": true }
   }
 }

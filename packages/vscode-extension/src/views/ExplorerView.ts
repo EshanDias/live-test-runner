@@ -6,6 +6,9 @@ import { SelectionState } from '../store/SelectionState';
 import type { ProjectSummary, ProjectViewState } from '../project/ProjectContext';
 import type { PythonEnvChip } from '../python/pythonEnvChip';
 
+/** The environment chip: the Python environment (pytest) or the Go toolchain (`icon: 'go'`, `action: 'select-go'`). */
+export type EnvChip = PythonEnvChip & { icon?: string; action?: 'select-python' | 'select-go' };
+
 export class ExplorerView extends BaseWebviewProvider {
   public static readonly viewId = 'liveTestRunner.explorer';
 
@@ -34,9 +37,9 @@ export class ExplorerView extends BaseWebviewProvider {
   }
 
   /** The Python environment chip of the project shown (pytest projects; null hides it). */
-  private _pythonEnv: PythonEnvChip | null = null;
+  private _pythonEnv: EnvChip | null = null;
 
-  setPythonEnv(env: PythonEnvChip | null): void {
+  setPythonEnv(env: EnvChip | null): void {
     if (JSON.stringify(env) === JSON.stringify(this._pythonEnv)) { return; }
     this._pythonEnv = env;
     this.postMessage({ type: 'python-env', env });
@@ -67,6 +70,10 @@ export class ExplorerView extends BaseWebviewProvider {
     }
     if (msg.type === 'select-python') {
       vscode.commands.executeCommand('liveTestRunner.selectPythonInterpreter');
+      return;
+    }
+    if (msg.type === 'select-go') {
+      vscode.commands.executeCommand('liveTestRunner.selectGoToolchain');
       return;
     }
     if (msg.type === 'select-project') {

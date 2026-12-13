@@ -26,6 +26,7 @@ async function newTestsAndStopScenario({ api, t, vscode, workspace }, cfg) {
   // ── Session on: written on disk, never saved in the editor ──
   const onRel = `${cfg.dir}/${cfg.file('created_on')}`;
   const onFile = path.join(workspace, ...onRel.split('/'));
+  fs.mkdirSync(path.dirname(onFile), { recursive: true });
   fs.writeFileSync(onFile, cfg.body[0]);
   await h.waitFor(() => passed(onRel) === 1, { what: `${onRel} to run`, timeout: 60_000 }).catch(() => {});
   await h.settle(api);
@@ -46,6 +47,7 @@ async function newTestsAndStopScenario({ api, t, vscode, workspace }, cfg) {
 
   const offRel = `${cfg.dir}/${cfg.file('created_off')}`;
   const offFile = path.join(workspace, ...offRel.split('/'));
+  fs.mkdirSync(path.dirname(offFile), { recursive: true });
   fs.writeFileSync(offFile, cfg.body[0]);
   await h.waitFor(() => { try { return h.fileBySuffix(api, offRel); } catch { return undefined; } }, { what: `${offRel} to be discovered`, timeout: 30_000 });
   await api.session.rerunScope({ scope: 'file', fileId: h.fileBySuffix(api, offRel).fileId });

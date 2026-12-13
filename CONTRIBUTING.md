@@ -19,7 +19,7 @@ pnpm install        # pnpm version pinned via packageManager
 pnpm start          # TypeScript watch mode; press F5 in VS Code for the Extension Development Host
 pnpm test           # unit tests
 pnpm lint
-node e2e/run.js --all   # end-to-end: real VS Code + real Jest / Vitest / pytest (build first)
+node e2e/run.js --all   # end-to-end: real VS Code + real Jest / Vitest / pytest / Go (build first; Go fixtures need Go 1.23+ on PATH)
 ```
 
 The [documentation](docs/README.md) has three kinds of pages: what each feature does, what it must do (requirements), and how it is built. The [developer documentation](docs/development/README.md) explains the architecture, how to add a framework, and how the end-to-end tests work. The [Wiki](https://github.com/EshanDias/live-test-runner/wiki) is a copy of `docs/`: to change a page, edit its file in `docs/` in a pull request.

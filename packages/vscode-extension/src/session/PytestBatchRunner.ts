@@ -490,8 +490,15 @@ export function toProjectSpelling(projectRoot: string, p: string, win = process.
 
 const _spellings = new Map<string, string>();
 
+/** `s` without trailing `ch` characters (a loop, not a regex: paths come from the test process). */
+function trimEnd(s: string, ch: string): string {
+  let end = s.length;
+  while (end > 0 && s[end - 1] === ch) { end--; }
+  return s.slice(0, end);
+}
+
 function spell(projectRoot: string, p: string, win: boolean): string {
-  const cmp = (x: string) => (win ? x.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase() : x.replace(/\/+$/, ''));
+  const cmp = (x: string) => (win ? trimEnd(x.replace(/\//g, '\\'), '\\').toLowerCase() : trimEnd(x, '/'));
   const sep = win ? '\\' : '/';
   const under = (file: string, root: string) => {
     const f = cmp(file);

@@ -13,6 +13,16 @@ import { nameToPattern } from '../utils/testNames';
 import { logger, ScopedLogger } from '../utils/logger';
 import { PLAIN_RUN_HANG_FACTOR } from '../constants';
 
+/**
+ * Whether a result belongs to the names a scoped run asked for: one of them,
+ * or under one of them (a Go test asked for by name runs its subtests too).
+ */
+function requested(names: Set<string>, fullName: string): boolean {
+  if (names.has(fullName)) { return true; }
+  for (const n of names) { if (fullName.startsWith(`${n} `)) { return true; } }
+  return false;
+}
+
 // eslint-disable-next-line no-control-regex
 const ANSI_RE = /\x1B\[[0-9;]*m/g;
 function stripAnsi(s: string): string {
@@ -235,7 +245,12 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
     /** base test id → how many results had it (duplicate full names). */
     const seenTestIds = new Map<string, number>();
 
+    /** Results of suites themselves (Go tests with subtests): applied after their children. */
+    // Deepest first: a parent's own result is set after its child suites' (each bubbles up to its parent).
+    const suiteResults = fileResult.testCases.filter((tc) => tc.isSuite).sort((a, b) => b.ancestorTitles.length - a.ancestorTitles.length);
+
     for (const tc of fileResult.testCases) {
+      if (tc.isSuite) { continue; }
       // Build hierarchical suite nodes from ancestorTitles
       const ancestors =
         tc.ancestorTitles.length > 0 ? tc.ancestorTitles : ['(root)'];
@@ -280,7 +295,7 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
           }
         }
 
-        if (opts?.fullNames && !opts.fullNames.has(tc.fullName ?? tc.title)) {
+        if (opts?.fullNames && !requested(opts.fullNames, tc.fullName ?? tc.title)) {
           parentId = null;
           break;
         }
@@ -342,6 +357,9 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
       // a location from Jest, use the template's so "go to file" finds the
       // test.each(...) call.
       const line = tc.location?.line ?? (leafTemplate ? store.getNode(leafTemplate.id)?.line : undefined);
+      // A suite found statically with no tests of its own that ran as a plain test (Go: dynamic subtests that never came).
+      const existingNode = store.getNode(testNodeId);
+      if (existingNode?.type === 'suite' && existingNode.children.length === 0) { store.setNodeType(testNodeId, 'test'); }
       store.nodeStarted(
         filePath,
         testNodeId,
@@ -375,6 +393,22 @@ export abstract class RunnerBackedAdapter implements IFrameworkAdapter {
 
       touchedNodeIds.add(testNodeId);
       lastTouchedTestNodeId = testNodeId;
+    }
+
+    // A suite's own result (Go: the parent test's pass / fail and its own
+    // messages): set on the suite after its children bubbled up, so a parent
+    // that failed by itself shows failed. Never counted as a test.
+    for (const tc of suiteResults) {
+      const id = makeNodeId(filePath, tc.ancestorTitles, tc.title);
+      const node = store.getNode(id);
+      if (!node) { continue; } // its subtests were not part of this result
+      if (node.type === 'test') { store.setNodeType(id, 'suite'); } // a test that turned out to have subtests
+      if (opts?.nodeId && !(id === opts.nodeId || id.startsWith(opts.nodeId + '::') || opts.nodeId.startsWith(id + '::'))) { continue; }
+      if (opts?.fullNames && !requested(opts.fullNames, tc.fullName)) { continue; }
+      const status: TestStatus = tc.status === 'passed' ? 'passed' : tc.status === 'failed' ? 'failed' : 'skipped';
+      store.nodeResult(id, status, tc.duration, (tc.failureMessages ?? []).map(stripAnsi));
+      store.bubbleUpStatus(id);
+      touchedNodeIds.add(id);
     }
 
     // Store console output at the appropriate scope

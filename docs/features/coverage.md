@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Who it is for** | Anyone who wants to know what their tests reach, and which test to look at when a line breaks |
-| **Frameworks** | Jest (including Create React App; Babel or `coverageProvider: 'v8'`), Vitest (needs `@vitest/coverage-v8` or `-istanbul`), Angular (needs `@vitest/coverage-v8`; no covering tests yet), pytest (needs `coverage`) |
+| **Frameworks** | Jest (including Create React App; Babel or `coverageProvider: 'v8'`), Vitest (needs `@vitest/coverage-v8` or `-istanbul`), Angular (needs `@vitest/coverage-v8`; no covering tests yet), pytest (needs `coverage`), Go (covering tests need Go 1.23+) |
 | **Requirements** | [Coverage: requirements](../requirements/coverage.md) |
 | **How it is built** | [Coverage: design](../development/design/coverage.md) |
 
@@ -29,7 +29,7 @@ There's no extra command or extra run: the normal runs measure it.
 - **The Coverage tab** in the sidebar has project totals (statements, branches, functions, lines) and a row per file. Click a row to open the file.
 - **Files no test imports count as 0%**, so the totals cover the whole project, as your framework's own coverage report does.
 - **Your coverage settings apply:** Jest's `collectCoverageFrom` and `coverageProvider`, Vitest's `coverage.provider` and `coverage.include` / `exclude`, coverage.py's `[tool.coverage.run]`.
-- **The same numbers as your own coverage command.** Your framework measures, with your settings: every file shows the statements, branches, functions and lines that `jest --coverage`, `vitest run --coverage` or `coverage run -m pytest` would report, so they agree with your CI. Providers count differently (Vitest 3's v8 counts every line of a file no test loads, for example); you see what yours counts.
+- **The same numbers as your own coverage command.** Your framework measures, with your settings: every file shows the statements, branches, functions and lines that `jest --coverage`, `vitest run --coverage`, `coverage run -m pytest` or `go test -cover` would report, so they agree with your CI. Go has no coverage config file, so the extension reads the `go test` line your Makefile, Taskfile, justfile, scripts or CI workflow uses for coverage and measures with the same `-coverpkg`, `-covermode` and tags (without one: `go test -cover`, each package by its own tests). Providers count differently (Vitest 3's v8 counts every line of a file no test loads, for example); you see what yours counts.
 
 ### While you edit
 

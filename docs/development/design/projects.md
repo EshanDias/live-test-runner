@@ -10,7 +10,7 @@ flowchart TD
   detect --> registry[ProjectRegistry]
   registry --> ctxA["ProjectContext: web<br/>stores · discovery · SessionManager"]
   registry --> ctxB["ProjectContext: api"]
-  ctxA --> router["FrameworkRouter<br/>Jest / Vitest / pytest bundles"]
+  ctxA --> router["FrameworkRouter<br/>Jest / Vitest / pytest / Go bundles"]
   ctxA --> gate[ProjectObserverGate]
   gate -->|only while selected| views[Explorer · Results · status bar]
   gate -->|always| editor["Editor observers<br/>decorations · CodeLens · coverage"]
@@ -27,6 +27,8 @@ flowchart TD
 | `src/framework/FrameworkRouter.ts` | Per project: builds only the framework bundles it uses and answers `servicesFor(file)` |
 | `src/editor/FileStores.ts` | Lets editor features find a file's own project |
 | `src/python/PythonInterpreters.ts`, `pythonEnvChip.ts` | Which Python runs a pytest project, and the chip that shows it |
+| `src/go/GoToolchains.ts` | Which `go` runs a Go project (Select Go Toolchain, `liveTestRunner.goPath`, the Go extension's settings, PATH), the Go extension's test flags / tags / environment, and the chip (the environment chip with `icon: 'go'`) |
+| `packages/runner/src/framework/projectDiscovery.ts` → `goProjectsInFolder` | Go modules with tests, nested modules, `go.work` members |
 
 ## How it works
 
@@ -37,6 +39,8 @@ For each workspace folder:
 1. A folder with its own test config is one project; its config already covers its packages.
 2. Else a monorepo root (`pnpm-workspace.yaml`, `package.json#workspaces`) gives one project per package with tests.
 3. Else the folder, if a framework is detected.
+
+Go: every module (`go.mod`) with `_test.go` files that `go test ./...` reaches is a project, and so is each module nested in it (`go test ./...` stops at nested modules; `findTestProjects` keeps nested Go projects) and each `go.work` module with tests. A module at a JS project's root is added to that project's router (`projectFrameworks` → `go`).
 
 Python follows the same shape: a folder that configures pytest is one project; else a uv workspace root gives one per member with tests; else the folder if it is a pytest project. A folder with no Python of its own is searched two levels down for pytest projects. A folder both families claim is one JS project whose router also runs pytest. Projects inside another project of the same family are dropped.
 
@@ -66,5 +70,5 @@ Each project's `SessionManager` notifies one `ProjectObserverGate`. It records t
 
 ## Testing
 
-- e2e: `monorepo-select`, `monorepo-run`, `monorepo-stop`, `mixed-monorepo`, `mixed-full-run`, `mixed-on-save`, `mixed-stop`, `mixed-js-python`, `mixed-js-python-monorepo`, `multi-root-js-python`, `pytest-monorepo`, `pytest-venv-per-service`.
+- e2e: `monorepo-select`, `monorepo-run`, `monorepo-stop`, `mixed-monorepo`, `mixed-full-run`, `mixed-on-save`, `mixed-stop`, `mixed-js-python`, `mixed-js-python-monorepo`, `mixed-js-go`, `go-monorepo`, `multi-root-js-python`, `pytest-monorepo`, `pytest-venv-per-service`.
 - Unit: `projectDiscovery`, `frameworkRouting`, `frameworkRouter`, `projectLimits`, `pythonEnvChip`.

@@ -2,7 +2,7 @@
   "name": "live-test-runner",
   "displayName": "Live Test Runner",
   "description": "Live testing on save for Jest and other frameworks",
-  "version": "3.6.0",
+  "version": "3.7.0",
   "license": "MIT",
   "icon": "resources/images/live-test-runner.png",
   "publisher": "EshLabs",
@@ -132,6 +132,11 @@
       {
         "command": "liveTestRunner.selectPythonInterpreter",
         "title": "Select Python Interpreter",
+        "category": "Live Test Runner"
+      },
+      {
+        "command": "liveTestRunner.selectGoToolchain",
+        "title": "Select Go Toolchain",
         "category": "Live Test Runner"
       },
       {
@@ -307,6 +312,21 @@
           "default": [],
           "scope": "resource",
           "markdownDescription": "pytest projects: extra arguments for every pytest run, e.g. `[\"-m\", \"not slow\"]`. The project's own `addopts` already apply."
+        },
+        "liveTestRunner.goPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Go projects: the `go` binary (or a GOROOT folder) that runs the tests. Empty = automatic: the Go extension's `go.alternateTools` / `go.goroot`, then `PATH`, then the usual install folders."
+        },
+        "liveTestRunner.goTestArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "Go projects: extra `go test` flags for every run, e.g. `[\"-race\", \"-short\"]`. The Go extension's `go.testFlags`, `go.buildTags`, `go.testEnvVars` and `go.testEnvFile` already apply."
         },
         "liveTestRunner.runMode": {
           "type": "string",
@@ -1137,12 +1157,12 @@
     "@live-test-runner/runner": "workspace:*"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.12",
+    "@babel/parser": "7.29.17",
     "@types/node": "18.x",
     "@types/picomatch": "^4.0.3",
     "@types/vscode": "1.82.0",
     "esbuild": "^0.28.2",
-    "eslint": "^10.14.0",
+    "eslint": "^10.16.0",
     "istanbul-lib-coverage": "3.2.2",
     "picomatch": "^4.0.7",
     "typescript": "~6.0.3"

@@ -105,7 +105,7 @@ function fence(text: string, language: string): string {
 
 function lang(file: string): string {
   const ext = path.extname(file).slice(1).toLowerCase();
-  return ({ js: 'js', cjs: 'js', mjs: 'js', jsx: 'jsx', ts: 'ts', cts: 'ts', mts: 'ts', tsx: 'tsx', py: 'python', vue: 'vue', svelte: 'svelte' } as Record<string, string>)[ext] ?? '';
+  return ({ js: 'js', cjs: 'js', mjs: 'js', jsx: 'jsx', ts: 'ts', cts: 'ts', mts: 'ts', tsx: 'tsx', py: 'python', go: 'go', vue: 'vue', svelte: 'svelte' } as Record<string, string>)[ext] ?? '';
 }
 
 /** Copy Failing Test Names: `file › full name`, one per line, in tree order. */

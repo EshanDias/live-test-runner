@@ -12,6 +12,8 @@ export interface RunnerOptions {
   includeBrowserProjects?: boolean;
   /** pytest: extra arguments for every run (`liveTestRunner.pytestArgs`). */
   pytestArgs?: string[];
+  /** Go: extra `go test` flags (registered per root in goToolchain; kept here for symmetry). */
+  goTestArgs?: string[];
 }
 
 /**
