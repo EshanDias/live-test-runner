@@ -2,7 +2,7 @@
 'use strict';
 /**
  * Measures the extension on a large project and a plain run of the same
- * project by its framework (Jest, Vitest, Angular or pytest, from the project's
+ * project by its framework (Jest, Vitest, Angular, pytest or Go, from the project's
  * files), with the same number of processes / workers the extension uses.
  * The before/after check for performance work. Build first: `pnpm build`.
  *
@@ -69,7 +69,8 @@ function frameworkOf(dir) {
   if (fs.existsSync(path.join(dir, 'node_modules', 'vitest'))) { return 'vitest'; }
   if (fs.existsSync(path.join(dir, 'node_modules', 'jest'))) { return 'jest'; }
   if (['pyproject.toml', 'pytest.ini', 'setup.cfg', 'tox.ini'].some((f) => fs.existsSync(path.join(dir, f)))) { return 'pytest'; }
-  throw new Error(`no Jest, Vitest, Angular or pytest project in ${dir}`);
+  if (fs.existsSync(path.join(dir, 'go.mod'))) { return 'go'; }
+  throw new Error(`no Jest, Vitest, Angular, pytest or Go project in ${dir}`);
 }
 
 /**
@@ -81,6 +82,8 @@ function extensionWorkers(framework) {
   // Adaptive budget (the default): an idle machine lets the extension reach Full's workers; LTR_PERF_STRICT=1 compares at the level.
   const { parallelBatches, workersPerBatch, adaptiveCeiling } = require(path.join(ROOT, 'packages', 'runner', 'dist', 'utils', 'resources.js'));
   if (framework === 'pytest') { return 1; }
+  const { totalWorkers } = require(path.join(ROOT, 'packages', 'runner', 'dist', 'utils', 'resources.js'));
+  if (framework === 'go') { return process.env.LTR_PERF_STRICT ? totalWorkers() : adaptiveCeiling(); }
   if (!process.env.LTR_PERF_STRICT) { return adaptiveCeiling(); }
   return framework === 'vitest' || framework === 'angular' ? parallelBatches() * workersPerBatch() : parallelBatches();
 }
@@ -110,6 +113,21 @@ function plainRun(dir, framework, coverage = false) {
 }
 
 function plainRunIn(dir, framework, workers, out, covDir) {
+  if (framework === 'go') {
+    // go test -json -count=1 -p <budget> ./... (with coverage: the project's own coverage flags, profile in the temp folder).
+    const runner = require(path.join(ROOT, 'packages', 'runner', 'dist', 'index.js'));
+    const setup = covDir ? runner.goCoverageSetup(dir) : {};
+    const args = ['test', '-json', '-count=1', `-p=${workers}`, ...(covDir ? [`-coverprofile=${path.join(covDir, 'cover.out')}`, `-covermode=${setup.covermode || 'set'}`, ...(setup.coverpkg ? [`-coverpkg=${setup.coverpkg}`] : [])] : []), './...'];
+    const { r, seconds } = timed(() => spawnSync('go', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 30 }));
+    let passed = 0; let failed = 0; let skipped = 0;
+    for (const line of String(r.stdout).split('\n')) {
+      if (!line.startsWith('{')) { continue; }
+      const ev = JSON.parse(line);
+      if (!ev.Test) { continue; }
+      if (ev.Action === 'pass') { passed++; } else if (ev.Action === 'fail') { failed++; } else if (ev.Action === 'skip') { skipped++; }
+    }
+    return { seconds, workers, passed, failed, skipped };
+  }
   if (framework === 'pytest') {
     const py = path.join(dir, '.venv', process.platform === 'win32' ? 'Scripts' : 'bin', 'python');
     // With coverage: coverage.py as the project configures it (its .coveragerc / pyproject), data file in the temp folder.

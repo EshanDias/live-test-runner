@@ -7,6 +7,7 @@ import { VITEST_CONFIG_FILES, VITE_CONFIG_FILES } from './adapters/VitestAdapter
 import { FrameworkAdapter, FrameworkFamily } from './adapters/FrameworkAdapter';
 import { readAngularWorkspace } from './angularWorkspace';
 import { configuresPytest, hasPytestTestFiles, mentionsPytest, uvWorkspaceGlobs } from './pytest/pytestConfig';
+import { goWorkUses, hasGoTestFiles, isGoModule, nestedGoModules } from './go/goModules';
 import { createLogger } from '../utils/logger';
 
 const log = createLogger('Projects');
@@ -221,7 +222,50 @@ export function projectsInFolder(folder: string, registry: FrameworkRegistry = F
   // A root both families claim is one project: the JS one, which also runs
   // pytest there (its router lists both — runner projectFrameworks).
   const python = pythonProjectsInFolder(folder, registry).filter((p) => !js.some((q) => samePath(q.root, p.root)));
-  return [...js, ...python];
+  // A Go module at a JS root is run by the JS project's router too (projectFrameworks).
+  const go = goProjectsInFolder(folder, registry).filter((p) => !js.some((q) => samePath(q.root, p.root)) && !python.some((q) => samePath(q.root, p.root)));
+  return [...js, ...python, ...go];
+}
+
+/**
+ * The Go test projects of one workspace folder. A Go project is a module:
+ * `go test ./...` from its root tests its packages and stops at nested
+ * modules, so every module with tests is a project of its own:
+ *  1. The folder has a `go.work` → each module it uses that has tests.
+ *  2. The folder is a module → it (when it has tests), plus modules nested in it.
+ *  3. Otherwise modules below it (backend/, services/api/), each with tests.
+ */
+export function goProjectsInFolder(folder: string, registry: FrameworkRegistry = FrameworkRegistry.default()): DetectedProject[] {
+  const adapter = registry.adapters().find((a) => familyOfAdapter(a) === 'go');
+  if (!adapter) { return []; }
+  const project = (dir: string, reason: string): DetectedProject => ({ root: dir, name: goProjectName(dir), framework: adapter.framework, reason });
+  const out: DetectedProject[] = [];
+  const add = (dir: string, reason: string) => {
+    if (!out.some((p) => samePath(p.root, dir)) && isGoModule(dir) && hasGoTestFiles(dir)) { out.push(project(dir, reason)); }
+  };
+  const uses = goWorkUses(folder);
+  if (uses.length > 0) {
+    for (const dir of uses) { add(dir, 'Go workspace module (go.work)'); }
+  }
+  add(folder, 'a Go module with tests');
+  // Inside a module (or workspace) nested modules can sit deep (zapgrpc/internal/test); elsewhere a Go
+  // service sits near the top (backend/, services/api/) — a shallow search keeps big JS trees fast.
+  const deep = isGoModule(folder) || uses.length > 0;
+  for (const dir of nestedGoModules(folder, deep ? undefined : 2)) { add(dir, 'a Go module with tests (nested)'); }
+  return out;
+}
+
+/** A Go module's name: the last part of its module path (`github.com/x/zap` → `zap`), else the folder name. */
+function goProjectName(dir: string): string {
+  try {
+    const m = /^\s*module\s+"?([^\s"]+)/m.exec(fs.readFileSync(path.join(dir, 'go.mod'), 'utf8'));
+    const parts = (m?.[1] ?? '').split('/').filter(Boolean);
+    // `…/v5` major-version suffixes are not the name.
+    while (parts.length > 1 && /^v\d+$/.test(parts[parts.length - 1])) { parts.pop(); }
+    return parts[parts.length - 1] || path.basename(dir);
+  } catch {
+    return path.basename(dir);
+  }
 }
 
 /**
@@ -327,7 +371,8 @@ export function findTestProjects(folders: string[], registry: FrameworkRegistry 
   // A project inside another of the same language is run by the outer one; a
   // Python project inside a JS folder (or the other way round) stays its own.
   const familyOf = (p: DetectedProject) => registry.get(p.framework)?.family ?? 'js';
-  const kept = all.filter((p) => !all.some((q) => q !== p && familyOf(q) === familyOf(p) && isInside(p.root, q.root)));
+  // Go modules nested in a module are projects of their own (`go test ./...` stops at them).
+  const kept = all.filter((p) => familyOf(p) === 'go' || !all.some((q) => q !== p && familyOf(q) === familyOf(p) && isInside(p.root, q.root)));
   if (kept.length === 0 && folders.length === 1) {
     kept.push({ root: folders[0], name: projectName(folders[0]), framework: FRAMEWORK_IDS.unknown, reason: 'the only folder (no test framework recognised)' });
   }

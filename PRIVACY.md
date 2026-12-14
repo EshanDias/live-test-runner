@@ -6,7 +6,7 @@ _Last updated: 2026-11-14 (your AI assistant can read results and run tests; see
 
 ## What the extension does with your code
 
-- **Reads** your project's files to find tests, and the results your test framework (Jest, Vitest, Angular, pytest) reports.
+- **Reads** your project's files to find tests, and the results your test framework (Jest, Vitest, Angular, pytest, Go) reports.
 - **Runs** your own test framework, from your project, in child processes on your machine.
 - **Checks how busy your machine is** (CPU load, free memory, the CPU and memory of its own test processes, the number of CPU cores) to decide how many tests run at once. These numbers are used at that moment and are never stored.
 - **Never changes** your project: it installs nothing into it and edits none of its code, config or files. The one exception is **Update snapshot**, which you click on a failed snapshot test. A dialog first names the file that will change and asks you to confirm. Then your test framework (Jest or Vitest) rewrites that test's snapshot, as `jest -u` would for that one test. Like `jest -u`, it also removes snapshots in that file that no test uses any more.

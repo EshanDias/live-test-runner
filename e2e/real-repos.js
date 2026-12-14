@@ -53,6 +53,7 @@ const CONFIG_FILE = path.resolve(process.env.LTR_E2E_REPOS_CONFIG || path.join(_
 /** Per-repo plain-runner baseline, recorded on every run (see recordBaseline); local only. */
 const BASELINE_FILE = path.join(ROOT, 'e2e', 'baselines', 'vitest.json');
 const PYTEST_BASELINE_FILE = path.join(ROOT, 'e2e', 'baselines', 'pytest.json');
+const GO_BASELINE_FILE = path.join(ROOT, 'e2e', 'baselines', 'go.json');
 
 /** What each kind of repo runs: scenario, the variables it reads, the plain-run reference. */
 const KINDS = {
@@ -61,6 +62,7 @@ const KINDS = {
   vitest:     { scenario: 'repo-vitest',     env: 'LTR_E2E_VITEST_REPO',    baseline: 'LTR_E2E_VITEST_BASELINE', plain: 'vitest' },
   components: { scenario: 'repo-components', env: 'LTR_E2E_COMPONENT_REPO', baseline: 'LTR_E2E_COMPONENT_BASELINE' },
   pytest:     { scenario: 'repo-pytest',     env: 'LTR_E2E_PYTEST_REPO',    baseline: 'LTR_E2E_PYTEST_BASELINE', plain: 'pytest' },
+  go:         { scenario: 'repo-go',         env: 'LTR_E2E_GO_REPO',        baseline: 'LTR_E2E_GO_BASELINE',     plain: 'go' },
 };
 
 /**
@@ -155,9 +157,9 @@ function pytestResultsJson(results) {
 }
 
 /** Per-file plain pytest counts of a Python repo, recorded like the Vitest baseline. */
-function recordPytestBaseline(name, original, copy, json, ok) {
+function recordPytestBaseline(name, original, copy, json, ok, file = PYTEST_BASELINE_FILE) {
   let all = {};
-  try { all = JSON.parse(fs.readFileSync(PYTEST_BASELINE_FILE, 'utf8')); } catch { /* first run */ }
+  try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first run */ }
   const files = {};
   for (const [file, tests] of Object.entries(json).sort(([a], [b]) => a.localeCompare(b))) {
     const c = { passed: 0, failed: 0, skipped: 0 };
@@ -166,7 +168,7 @@ function recordPytestBaseline(name, original, copy, json, ok) {
   }
   const total = Object.values(files).reduce((t, c) => ({ passed: t.passed + c.passed, failed: t.failed + c.failed, skipped: t.skipped + c.skipped }), { passed: 0, failed: 0, skipped: 0 });
   all[name] = { recorded: new Date().toISOString(), head: git(original, 'rev-parse', 'HEAD').trim(), extensionMatches: ok, files: Object.keys(files).length, total, perFile: files };
-  fs.writeFileSync(PYTEST_BASELINE_FILE, JSON.stringify(all, null, 2) + '\n');
+  fs.writeFileSync(file, JSON.stringify(all, null, 2) + '\n');
 }
 
 /**
@@ -215,9 +217,10 @@ function main() {
       const out = path.join(os.tmpdir(), `ltr-baseline-${n}.json`);
       const vitest = repo.plain === 'vitest';
       const pytest = repo.plain === 'pytest';
-      console.log(`[repos] ${n}: plain ${vitest ? 'Vitest' : pytest ? 'pytest' : 'Jest'} baseline…`);
+      const go = repo.plain === 'go';
+      console.log(`[repos] ${n}: plain ${vitest ? 'Vitest' : pytest ? 'pytest' : go ? 'go test' : 'Jest'} baseline…`);
       try {
-        baseline = vitest ? h.plainVitestJson(copy) : pytest ? pytestResultsJson(h.plainPytestResults(copy)) : h.plainJestJson(copy);
+        baseline = vitest ? h.plainVitestJson(copy) : pytest ? pytestResultsJson(h.plainPytestResults(copy)) : go ? pytestResultsJson(h.plainGoResults(copy)) : h.plainJestJson(copy);
         fs.writeFileSync(out, JSON.stringify(baseline));
         env[repo.baseline] = out;
       }
@@ -227,7 +230,11 @@ function main() {
     const ok = runScenario(repo.scenario, env);
     const untouched = fingerprint(original) === before;
     if (!untouched) { console.log(`[repos] FAIL ${n}: the ORIGINAL repository changed during the run`); }
-    if (baseline) { (repo.plain === 'pytest' ? recordPytestBaseline : recordBaseline)(n, original, copy, baseline, ok); }
+    if (baseline) {
+      if (repo.plain === 'pytest') { recordPytestBaseline(n, original, copy, baseline, ok); }
+      else if (repo.plain === 'go') { recordPytestBaseline(n, original, copy, baseline, ok, GO_BASELINE_FILE); }
+      else { recordBaseline(n, original, copy, baseline, ok); }
+    }
     results.push({ n, ok: ok && untouched });
   }
   console.log('\n[repos] ── summary ──');

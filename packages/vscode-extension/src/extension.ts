@@ -42,6 +42,7 @@ import { updateSnapshot, setSnapshotDialogAnswerForE2E } from './editor/updateSn
 import { logger } from './utils/logger';
 import { buildDiagnosticReport } from './utils/diagnostics';
 import { initPythonInterpreters } from './python/PythonInterpreters';
+import { initGoToolchains, goToolchainChip } from './go/GoToolchains';
 import { pythonEnvChip } from './python/pythonEnvChip';
 import { AiBridge } from './ai/AiBridge';
 import { openConnectAi, connectModel } from './ai/ConnectAiPanel';
@@ -92,6 +93,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   // pytest projects: which Python runs them (the user's choice is kept in the workspace storage).
   const pythons = initPythonInterpreters(context.workspaceState);
+  const goChains = initGoToolchains();
 
   // Ensure the shared base directories exist up front so no path checks fail later.
   for (const dir of [LTR_BASE_TMP_DIR, LTR_BASE_CACHE_DIR]) {
@@ -190,7 +192,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.languages.registerCodeLensProvider(
       // Any file can carry lenses — they only appear where discovery mapped tests.
-      { scheme: 'file', pattern: '**/*.{js,ts,jsx,tsx,mjs,cjs,mts,cts,py}' },
+      { scheme: 'file', pattern: '**/*.{js,ts,jsx,tsx,mjs,cjs,mts,cts,py,go}' },
       codeLensProvider,
     ),
   );
@@ -399,6 +401,13 @@ export function activate(context: vscode.ExtensionContext) {
   // ── Python environment chip (pytest projects): which Python runs the tests ──
   const refreshPythonChip = (): void => {
     const ctx = projects.selected;
+    // Go projects: the same chip shows the Go toolchain.
+    if (ctx && !ctx.usesFramework('pytest') && ctx.usesFramework('go')) {
+      const status = goChains.status(ctx.root);
+      explorerView.setPythonEnv({ ...goToolchainChip(status), action: 'select-go' });
+      if (!status) { goChains.ensure(ctx.root, { quiet: true }).catch(() => { /* shown on the chip */ }); }
+      return;
+    }
     if (!ctx || !ctx.usesFramework('pytest')) { explorerView.setPythonEnv(null); return; }
     const status = pythons.status(ctx.root);
     explorerView.setPythonEnv(pythonEnvChip(status));
@@ -410,6 +419,8 @@ export function activate(context: vscode.ExtensionContext) {
     projects.onDidChangeProjects(() => refreshPythonChip()),
     pythons.onDidChange.event((root) => { if (projects.selected?.root === root) { refreshPythonChip(); } }),
     pythons.onDidChange,
+    goChains.onDidChange.event((root) => { if (projects.selected?.root === root) { refreshPythonChip(); } }),
+    goChains.onDidChange,
   );
   projects.refresh();
   refreshPythonChip();
@@ -528,6 +539,35 @@ export function activate(context: vscode.ExtensionContext) {
     },
   });
   const diskWatcher = vscode.workspace.createFileSystemWatcher('**/*');
+  /** Watchers of folders created during this window (Linux's recursive watcher can miss their files). */
+  const folderWatchers = new Map<string, fs.FSWatcher>();
+  /**
+   * Node's watcher on a folder created during the window and the folders in it (Linux), at most
+   * 50 folders; only inside a test project. A folder created later inside one is watched too.
+   */
+  const watchNewFolder = (dir: string, depth = 3): void => {
+    if (folderWatchers.size >= 50 || folderWatchers.has(dir) || !owner(path.join(dir, 'x'))) { return; }
+    try {
+      const w = fs.watch(dir, (_event, name) => {
+        if (!name) { return; }
+        const p = path.join(dir, name.toString());
+        let st: fs.Stats;
+        try { st = fs.statSync(p); } catch { return; }
+        if (st.isDirectory()) { if (depth > 0) { watchNewFolder(p, depth - 1); } return; }
+        owner(p)?.discovery.fileAppeared(p);
+        externalChanges.fileChanged(p);
+      });
+      w.on('error', () => { w.close(); folderWatchers.delete(dir); });
+      folderWatchers.set(dir, w);
+    } catch { return; /* gone, or no watcher left */ }
+    if (depth > 0) {
+      let entries: fs.Dirent[] = [];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { /* gone */ }
+      for (const e of entries) { if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') { watchNewFolder(path.join(dir, e.name), depth - 1); } }
+    }
+  };
+
+  context.subscriptions.push({ dispose: () => { for (const w of folderWatchers.values()) { w.close(); } folderWatchers.clear(); } });
 
   /** The active editor's file and cursor line (1-based); else a hint saying what to open. */
   const cursorOrHint = (what: string): { filePath: string; line: number } | undefined => {
@@ -614,6 +654,18 @@ export function activate(context: vscode.ExtensionContext) {
       }
       if (await pythons.select(ctx.root) && ctx.session.isActive()) {
         // The next run uses the new interpreter: start over so every result comes from it.
+        await ctx.session.start();
+      }
+    }),
+    vscode.commands.registerCommand('liveTestRunner.selectGoToolchain', async (projectRoot?: unknown) => {
+      const ctx = (typeof projectRoot === 'string' ? projects.contexts.find((c) => c.root === projectRoot) : undefined)
+        ?? (projects.selected?.usesFramework('go') ? projects.selected : projects.contexts.find((c) => c.usesFramework('go')));
+      if (!ctx) {
+        void vscode.window.showInformationMessage('Live Test Runner: no Go project is open — the Go toolchain is only used for Go modules.');
+        return;
+      }
+      if (await goChains.select(ctx.root) && ctx.session.isActive()) {
+        // The next run uses the new toolchain: start over so every result comes from it.
         await ctx.session.start();
       }
     }),
@@ -808,7 +860,25 @@ export function activate(context: vscode.ExtensionContext) {
     // Files changed outside the editor (git pull, branch switch, generators) rerun like a save.
     diskWatcher,
     diskWatcher.onDidChange((uri) => externalChanges.fileChanged(uri.fsPath)),
-    diskWatcher.onDidCreate((uri) => externalChanges.fileChanged(uri.fsPath)),
+    diskWatcher.onDidCreate((uri) => {
+      externalChanges.fileChanged(uri.fsPath);
+      if (/[\\/](node_modules|\.git)([\\/]|$)/.test(uri.fsPath)) { return; }
+      let isDir: boolean;
+      try { isDir = fs.statSync(uri.fsPath).isDirectory(); } catch { return; }
+      if (isDir) {
+        // A new folder: Linux's watcher can miss files written into it right after it appears
+        // (a new Go package, a generator) — look inside once the writes have settled.
+        setTimeout(() => {
+          for (const file of filesIn(uri.fsPath, 3, 200)) {
+            owner(file)?.discovery.fileAppeared(file);
+            externalChanges.fileChanged(file);
+          }
+        }, 500);
+      }
+      // Linux: later edits in a folder created during the window can go unseen too — watch it
+      // ourselves (Node's watcher on that one folder). Not on Windows: a watched folder can't be deleted there.
+      if (process.platform === 'linux') { watchNewFolder(isDir ? uri.fsPath : path.dirname(uri.fsPath)); }
+    }),
     // A deleted file (or folder) leaves the coverage totals.
     diskWatcher.onDidDelete((uri) => { if (!/[\\/](node_modules|\.git)([\\/]|$)/.test(uri.fsPath)) { owner(uri.fsPath)?.session.onFilesDeleted([uri.fsPath]); } }),
     { dispose: () => externalChanges.dispose() },
@@ -816,6 +886,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('liveTestRunner.projectRoot')) { projects.refresh(); }
       if (e.affectsConfiguration('liveTestRunner.pythonPath')) { pythons.invalidate(); }
+      if (e.affectsConfiguration('liveTestRunner.goPath') || e.affectsConfiguration('liveTestRunner.goTestArgs') || e.affectsConfiguration('go')) { goChains.invalidate(); }
       if (e.affectsConfiguration('liveTestRunner.speed') || e.affectsConfiguration('liveTestRunner.speedStrict')) { applySpeedSetting(true); }
       if (e.affectsConfiguration('liveTestRunner.ai.fixWithAI')) { resultsView.sendAiSettings(); codeLensProvider.refresh(); }
     }),
@@ -1048,4 +1119,20 @@ function focusResult(
   const scope = node?.type === 'test' ? 'test' : node?.type === 'suite' ? 'suite' : 'file';
   selection.select({ scope, fileId, nodeId });
   resultsView.postMessage({ type: 'scope-changed', scope, fileId, nodeId });
+}
+
+/** Files below `dir` (at most `depth` folders down, `max` files; dependency and hidden folders skipped). */
+function filesIn(dir: string, depth: number, max: number): string[] {
+  const out: string[] = [];
+  const walk = (d: string, left: number) => {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (out.length >= max) { return; }
+      const p = path.join(d, e.name);
+      if (e.isFile()) { out.push(p); } else if (e.isDirectory() && left > 0 && !e.name.startsWith('.') && e.name !== 'node_modules') { walk(p, left - 1); }
+    }
+  };
+  walk(dir, depth);
+  return out;
 }

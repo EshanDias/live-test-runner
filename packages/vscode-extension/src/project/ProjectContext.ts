@@ -28,9 +28,11 @@ import { createJestServices } from '../framework/jestServices';
 import { createVitestServices } from '../framework/vitestServices';
 import { createAngularServices } from '../framework/angularServices';
 import { createPytestServices } from '../framework/pytestServices';
+import { createGoServices } from '../framework/goServices';
 import { IFrameworkServicesProvider } from '../framework/FrameworkServices';
-import { TestFileDiscoverer, jsDiscoverer, mixedDiscoverer } from '../session/discovery/TestFileDiscoverer';
+import { TestFileDiscoverer, jsDiscoverer, mixedDiscoverer, isPythonFile, isGoFile } from '../session/discovery/TestFileDiscoverer';
 import { pythonDiscoverer } from '../session/discovery/pythonDiscovery';
+import { goDiscoverer } from '../session/discovery/goDiscovery';
 import { IResultObserver, RunStartedPayload, RunFinishedPayload, CoverageFileRow } from '../IResultObserver';
 import { CoverageTotals } from '../coverage/types';
 import { logger } from '../utils/logger';
@@ -109,7 +111,7 @@ export class ProjectContext implements vscode.Disposable {
   readonly discovery = new TestDiscoveryService();
   /** Which framework runs each file (one, or several in a mixed project). */
   readonly services: IFrameworkServicesProvider;
-  private _discoverers: { python?: TestFileDiscoverer; mixed?: TestFileDiscoverer } = {};
+  private _discoverers: { python?: TestFileDiscoverer; go?: TestFileDiscoverer; mixed?: TestFileDiscoverer } = {};
   readonly session: SessionManager;
   readonly gate: ProjectObserverGate;
   discoveryCache: DiscoveryCache | undefined;
@@ -142,6 +144,7 @@ export class ProjectContext implements vscode.Disposable {
         vitest: () => createVitestServices(deps),
         angular: () => createAngularServices(deps),
         pytest: () => createPytestServices(deps),
+        go: () => createGoServices(deps),
       },
       this.root,
     );
@@ -207,9 +210,11 @@ export class ProjectContext implements vscode.Disposable {
    */
   get discoverer(): TestFileDiscoverer {
     if (this.framework === FRAMEWORK_IDS.pytest) { return (this._discoverers.python ??= pythonDiscoverer()); }
-    if (this.usesFramework(FRAMEWORK_IDS.pytest)) {
-      return (this._discoverers.mixed ??= mixedDiscoverer(jsDiscoverer, this._discoverers.python ??= pythonDiscoverer()));
-    }
+    if (this.framework === FRAMEWORK_IDS.go) { return (this._discoverers.go ??= goDiscoverer()); }
+    const others: Parameters<typeof mixedDiscoverer>[1] = [];
+    if (this.usesFramework(FRAMEWORK_IDS.pytest)) { others.push({ owns: isPythonFile, discoverer: this._discoverers.python ??= pythonDiscoverer() }); }
+    if (this.usesFramework(FRAMEWORK_IDS.go)) { others.push({ owns: isGoFile, discoverer: this._discoverers.go ??= goDiscoverer() }); }
+    if (others.length > 0) { return (this._discoverers.mixed ??= mixedDiscoverer(jsDiscoverer, others)); }
     return jsDiscoverer;
   }
 

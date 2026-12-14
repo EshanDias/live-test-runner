@@ -22,6 +22,7 @@ import { JEST_CONFIG_FILES, JestAdapter, readPackageJson } from './adapters/Jest
 import { CRAAdapter } from './adapters/CRAAdapter';
 import { VITEST_CONFIG_FILES } from './adapters/VitestAdapter';
 import { configuresPytest, isPytestProject } from './pytest/pytestConfig';
+import { hasGoTestFiles, isGoModule } from './go/goModules';
 import { ROUTED_FRAMEWORKS, RoutedFramework } from './allowedFrameworks';
 export { allowFrameworkAt, isFrameworkAllowedAt, ROUTED_FRAMEWORKS } from './allowedFrameworks';
 export type { RoutedFramework };
@@ -60,11 +61,14 @@ export function projectFrameworks(root: string, detected: FrameworkId): ProjectF
   if (primary === 'pytest') {
     return { primary, frameworks: [primary], mixed: false, reason: 'a pytest project' };
   }
+  if (primary === 'go') {
+    return { primary, frameworks: [primary], mixed: false, reason: 'a Go module' };
+  }
   if (primary === 'angular') {
     // Every test file of the workspace runs through Angular's builder.
-    const pytest = pytestMarker(root);
-    return pytest
-      ? { primary, frameworks: [primary, 'pytest'], mixed: true, reason: `Angular's unit-test builder (angular.json) + ${pytest}` }
+    const others = otherLanguages(root);
+    return others.frameworks.length > 0
+      ? { primary, frameworks: [primary, ...others.frameworks], mixed: true, reason: [`Angular's unit-test builder (angular.json)`, ...others.reasons].join(' + ') }
       : { primary, frameworks: [primary], mixed: false, reason: 'Angular\'s unit-test builder (angular.json)' };
   }
   const frameworks: RoutedFramework[] = [primary];
@@ -82,13 +86,31 @@ export function projectFrameworks(root: string, detected: FrameworkId): ProjectF
       reasons.push(jestMarker ? `${jestMarker}, no Vitest config` : 'no Vitest config');
     }
   }
-  // JS and Python in one folder: the root is a pytest project too.
-  const pytest = pytestMarker(root);
-  if (pytest) {
-    frameworks.push('pytest');
-    reasons.push(pytest);
-  }
+  // JS and Python / Go in one folder: the root is a pytest project or a Go module too.
+  const others = otherLanguages(root);
+  frameworks.push(...others.frameworks);
+  reasons.push(...others.reasons);
   return { primary, frameworks, mixed: frameworks.length > 1, reason: reasons.join(' + ') };
+}
+
+/** Frameworks of other languages a JS root also is (pytest, Go), with the reason for each. */
+function otherLanguages(root: string): { frameworks: RoutedFramework[]; reasons: string[] } {
+  const frameworks: RoutedFramework[] = [];
+  const reasons: string[] = [];
+  const pytest = pytestMarker(root);
+  if (pytest) { frameworks.push('pytest'); reasons.push(pytest); }
+  const go = goMarker(root);
+  if (go) { frameworks.push('go'); reasons.push(go); }
+  return { frameworks, reasons };
+}
+
+/** What makes a JS root a Go module with tests too (for the log line), or undefined. */
+function goMarker(root: string): string | undefined {
+  try {
+    return isGoModule(root) && hasGoTestFiles(root) ? 'a Go module (go.mod) with tests' : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** What makes a JS root a pytest project too (for the log line), or undefined. */

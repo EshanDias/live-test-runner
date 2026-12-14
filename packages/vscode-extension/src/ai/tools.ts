@@ -138,7 +138,7 @@ export class AiTools {
       return {
         editor: this._host.editorName,
         projects: [],
-        hint: 'No test project found in this window: open a folder with a package.json (Jest, Vitest, Angular) or a pytest project, or set liveTestRunner.projectRoot.',
+        hint: 'No test project found in this window: open a folder with a package.json (Jest, Vitest, Angular), a pytest project or a Go module, or set liveTestRunner.projectRoot.',
       };
     }
     const fresh = this._fresh();
@@ -357,7 +357,7 @@ export class AiTools {
       framework: fw.displayName,
       error: {
         summary: parsed.summary,
-        message: cap(node.failureMessages.map((m) => parseFailure(m).message).join('\n\n'), MAX_MESSAGE),
+        message: cap(this._relText(node.failureMessages.map((m) => parseFailure(m).message).join('\n\n')), MAX_MESSAGE),
         ...(parsed.expected !== undefined ? { expected: cap(parsed.expected, MAX_SIDE), received: cap(parsed.actual ?? '', MAX_SIDE) } : {}),
         stack: frames.map((fr) => `${this.ids.rel(fr.file)}:${fr.line}`),
       },
@@ -692,6 +692,7 @@ export class AiTools {
     const parsed = node.failureMessages[0] ? parseFailure(node.failureMessages[0]) : undefined;
     if (node.status !== 'failed' || !parsed?.snapshot) { throw new ToolError('This test is not failing on a snapshot.'); }
     if (/\.py$/i.test(fileId)) { throw new ToolError('Snapshot updates are not supported for pytest.'); }
+    if (/\.go$/i.test(fileId)) { throw new ToolError('Snapshot updates are not supported for Go (Go has no built-in snapshots).'); }
     const yes = await this._host.updateSnapshot(p, fileId, node.id);
     const now = p.store.getNode(node.id);
     return yes
@@ -989,8 +990,23 @@ export class AiTools {
       captured: true,
       lines: shown.length,
       ...(lines.length > shown.length ? { truncated: `last ${shown.length} of ${lines.length} lines` } : {}),
-      text: cap(shown.join('\n'), 12_000),
+      text: cap(this._relText(shown.join('\n')), 12_000),
     };
+  }
+
+  /**
+   * Text with the workspace folders' paths made relative (a Go panic prints
+   * absolute paths — the real ones, macOS /private/var — in its stack): no
+   * machine paths reach the assistant.
+   */
+  private _relText(text: string): string {
+    let out = text;
+    for (const folder of this._host.folders()) {
+      for (const spelling of new Set([folder, realPathOf(folder)])) {
+        out = out.split(spelling + path.sep).join('').split(spelling + '/').join('');
+      }
+    }
+    return out;
   }
 
   private _frameFile(file: string, p: BridgeProject, testFile: string): string {
@@ -1049,6 +1065,10 @@ export class AiTools {
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────
 
+function realPathOf(p: string): string {
+  try { return fs.realpathSync.native(p); } catch { return p; }
+}
+
 function readManifest(file: string): Manifest | undefined {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) as Manifest; } catch { return undefined; }
 }
@@ -1082,6 +1102,7 @@ export function terminalCommand(framework: string): string {
     case 'vitest': return 'npx vitest run';
     case 'angular': return 'npx ng test --watch=false';
     case 'pytest': return 'python -m pytest';
+    case 'go': return 'go test';
     default: return framework;
   }
 }
@@ -1090,7 +1111,7 @@ const CONFIG_FILES = [
   'jest.config.js', 'jest.config.cjs', 'jest.config.mjs', 'jest.config.ts', 'jest.config.cts', 'jest.config.mts', 'jest.config.json',
   'vitest.config.ts', 'vitest.config.js', 'vitest.config.mts', 'vitest.config.mjs', 'vitest.config.cts', 'vitest.config.cjs',
   'vitest.workspace.ts', 'vitest.workspace.js', 'vite.config.ts', 'vite.config.js', 'vite.config.mts', 'vite.config.mjs',
-  'angular.json', 'pytest.ini', 'pyproject.toml', 'setup.cfg', 'tox.ini', 'conftest.py', 'babel.config.js', '.babelrc', 'tsconfig.json',
+  'angular.json', 'pytest.ini', 'pyproject.toml', 'go.mod', 'go.work', 'setup.cfg', 'tox.ini', 'conftest.py', 'babel.config.js', '.babelrc', 'tsconfig.json',
 ];
 
 function configFilesIn(root: string): string[] {

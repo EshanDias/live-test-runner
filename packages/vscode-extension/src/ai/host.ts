@@ -12,7 +12,7 @@ import type { ExecutionTraceStore } from '../store/ExecutionTraceStore';
 
 /** One framework of a project, as the answers describe it. */
 export interface BridgeFramework {
-  /** `jest`, `vitest`, `angular`, `pytest` (`cra` reports as jest). */
+  /** `jest`, `vitest`, `angular`, `pytest`, `go` (`cra` reports as jest). */
   id: string;
   /** "Jest" */
   displayName: string;

@@ -815,6 +815,26 @@ export class ResultStore {
    * Bubble status up from a node through all ancestors to the file.
    * Called after setting test results to ensure parent suite statuses are correct.
    */
+  /**
+   * Changes a node's kind when a run says it is the other one: a test that
+   * turned out to have subtests becomes a suite; a suite statically found
+   * with no tests of its own (Go: dynamic subtests that never came) becomes
+   * a test. The summary follows (only tests are counted).
+   */
+  setNodeType(nodeId: string, type: NodeType): void {
+    const node = this.nodes.get(nodeId);
+    if (!node || node.type === type) { return; }
+    if (type === 'suite' && node.type === 'test') {
+      this._adjustSummary(node.status, -1);
+      this._summary.total--;
+    } else if (type === 'test') {
+      if (node.children.length > 0) { return; }
+      this._summary.total++;
+      this._adjustSummary(node.status, +1);
+    }
+    node.type = type;
+  }
+
   bubbleUpStatus(nodeId: string): void {
     this._bubbleUpStatus(nodeId);
   }

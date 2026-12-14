@@ -61,9 +61,9 @@
       </span>
     </div>
 
-    <!-- Python environment (pytest projects): click to choose another -->
-    <button class="python-env hidden" id="pythonEnv" type="button" aria-label="Python environment — click to choose another">
-      <span class="python-env-icon" aria-hidden="true">🐍</span><span class="python-env-text" id="pythonEnvText"></span><span class="python-env-caret" aria-hidden="true">▾</span>
+    <!-- Python environment (pytest projects) or Go toolchain (Go modules): click to choose another -->
+    <button class="python-env hidden" id="pythonEnv" type="button" aria-label="Test environment — click to choose another">
+      <span class="python-env-icon" id="pythonEnvIcon" aria-hidden="true">🐍</span><span class="python-env-text" id="pythonEnvText"></span><span class="python-env-caret" aria-hidden="true">▾</span>
     </button>
 
     <!-- Run progress -->
@@ -315,12 +315,22 @@
    * Running card: shown only while tests run. When it goes away with the
    * 'running' filter on, the list falls back to 'all'.
    */
-  /** The Python environment chip: `env` = { text, tooltip, warn } for a pytest project, null hides it. */
+  /** The action the environment chip's click asks for (Select Python Interpreter / Select Go Toolchain). */
+  let _envAction = 'select-python';
+
+  /**
+   * The environment chip: `env` = { text, tooltip, warn, icon?, action? } —
+   * the Python environment of a pytest project, or the Go toolchain of a Go
+   * module (`icon: 'go'`); null hides it.
+   */
   function renderPythonEnv(env) {
     const chip = _q('pythonEnv');
     if (!chip) { return; }
     chip.classList.toggle('hidden', !env);
     if (!env) { return; }
+    _envAction = env.action || 'select-python';
+    _q('pythonEnvIcon').textContent = env.icon === 'go' ? '🐹' : '🐍';
+    chip.setAttribute('aria-label', env.icon === 'go' ? 'Go toolchain — click to choose another' : 'Python environment — click to choose another');
     _q('pythonEnvText').textContent = env.text;
     chip.title = env.tooltip;
     chip.classList.toggle('warn', !!env.warn);
@@ -714,7 +724,7 @@
       container.innerHTML = TEMPLATE;
       _menuOpen = false;
       _q('projectCurrent').addEventListener('click', () => { _menuOpen = !_menuOpen; renderProjects(); });
-      _q('pythonEnv').addEventListener('click', () => _vscode.postMessage({ type: 'select-python' }));
+      _q('pythonEnv').addEventListener('click', () => _vscode.postMessage({ type: _envAction }));
       renderProjects(payload && payload.projects);
 
       _list = new TestListLayout(_q('testList'), vscode, { showTimelineButton: true, multiSelect: true });

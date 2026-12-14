@@ -4,7 +4,7 @@
  * keep it in context), and the gist in each VS Code tool's description (see
  * {@link toolModelDescription}). No VS Code import: the relay bundles it.
  */
-export const INSTRUCTIONS = `Live Test Runner (LTR) runs this workspace's tests live inside the user's editor (Jest, Vitest, Angular, pytest) and keeps their results, console output, coverage and a per-test execution trace. Its LTR_ tools give you that state directly.
+export const INSTRUCTIONS = `Live Test Runner (LTR) runs this workspace's tests live inside the user's editor (Jest, Vitest, Angular, pytest, Go) and keeps their results, console output, coverage and a per-test execution trace. Its LTR_ tools give you that state directly.
 
 - Prefer LTR_ tools to running the test command in a terminal: the results are already there, cheaper and per test.
 - Start with LTR_get_status. If \`running\` is true, results are being updated; if \`stale\` is true, files changed after the last run.

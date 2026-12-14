@@ -22,8 +22,9 @@ function fake(framework: string, matches: boolean | 'throw'): FrameworkAdapter {
 }
 
 describe('FrameworkRegistry', () => {
-  it('keeps the shipped order: CRA, then Angular, then Vitest, then Jest, then pytest', () => {
-    expect(FrameworkRegistry.default().adapters().map((a) => a.framework)).toEqual(['cra', 'angular', 'vitest', 'jest', 'pytest']);
+  it('keeps the shipped order: CRA, then Angular, then Vitest, then Jest, then pytest, then Go', () => {
+    expect(FrameworkRegistry.default().adapters().map((a) => a.framework)).toEqual(['cra', 'angular', 'vitest', 'jest', 'pytest', 'go']);
+    expect(ADAPTER_PRIORITIES.pytest).toBeGreaterThan(ADAPTER_PRIORITIES.go);
     expect(ADAPTER_PRIORITIES.angular).toBeGreaterThan(ADAPTER_PRIORITIES.vitest);
     expect(ADAPTER_PRIORITIES.jest).toBeGreaterThan(ADAPTER_PRIORITIES.pytest);
     expect(ADAPTER_PRIORITIES.cra).toBeGreaterThan(ADAPTER_PRIORITIES.vitest);

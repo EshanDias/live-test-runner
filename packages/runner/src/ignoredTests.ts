@@ -8,6 +8,7 @@
  *   Vitest   -t '^(?!…)'                  the same, with Vitest's name separators
  *   Angular  --filter '^(?!…)'            the builder's own flag (Vitest underneath)
  *   pytest   $LTR_PYTEST_DESELECT         exact node ids, deselected by our plugin
+ *   Go       -run without ignored top-level tests, -skip for subtests (GoRunner.invocations)
  *
  * Jest and Vitest match a pattern against every file of the run, so the
  * extension runs a file with ignored tests in a batch of its own: a test of

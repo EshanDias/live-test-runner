@@ -7,7 +7,7 @@ Guidance for Claude Code in this repo. Details live in `docs/` (the wiki source)
 ```bash
 pnpm install | start (watch, then F5) | build | rebuild | lint
 pnpm test                          # unit tests (runner + extension)
-node e2e/run.js --all              # e2e: real VS Code + real Jest/Vitest/pytest (build first); or name scenarios; --shard=i/n as CI
+node e2e/run.js --all              # e2e: real VS Code + real Jest/Vitest/pytest/Go (build first; Go 1.23+ on PATH); or name scenarios; --shard=i/n as CI
 node e2e/real-repos.js             # real-repo matrix (repos from gitignored e2e/real-repos.local.json; --all = heavy ones)
 python -m pytest packages/runner/python-tests   # shipped pytest plugin tests
 node scripts/support-floor.js      # min VS Code / Node check (--update refreshes support-floor.json)
@@ -19,7 +19,7 @@ Per package: `cd packages/<core|runner> && pnpm run build`, `cd packages/vscode-
 ## Architecture
 
 Monorepo, strict dependency direction: `vscode-extension` → `core` → `runner`. runner/core never import VS Code; no cycles.
-- `runner` — framework-agnostic execution (CommandRunner → per-framework Runner, `FrameworkAdapter`, BinaryResolver, Executor, ResultParser). Adapters: Jest, CRA, Vitest, Angular (Vitest via `ng test`), pytest.
+- `runner` — framework-agnostic execution (CommandRunner → per-framework Runner, `FrameworkAdapter`, BinaryResolver, Executor, ResultParser). Adapters: Jest, CRA, Vitest, Angular (Vitest via `ng test`), pytest, Go (`go test -json`).
 - `core` — `TestSession` (session on/off + its runner).
 - `vscode-extension` — UI: `extension.ts` (entry), `session/` (SessionManager, batch runners, trace), `editor/`, `views/`, `store/`, `timeline/` (dormant), `framework/`, `webview/`, `ai/` (AI-assistant tools: one catalog for VS Code LM tools and the stdio MCP relay `out/mcp.js`, file mailbox in the session folder).
 
@@ -28,7 +28,7 @@ Patterns:
 2. **Adapters**: runner `FrameworkAdapter` (binary/config/args/parse) + extension `IFrameworkAdapter` (discovery, debug, classification) + `FrameworkServices` bundle (adapter, projectConfig, batchRunner, instrumentedRunner). `SessionManager` asks `servicesFor(fileOrRoot)`, never builds framework classes. `FrameworkRouter` per project, one factory per routable framework (`ROUTED_FRAMEWORKS`); mixed projects place each test file by setting `liveTestRunner.frameworks` → config lists → imports/calls → main framework. New framework = adapter per package + services bundle; nothing else changes.
 3. **Stores**: `ResultStore` is the only place results live (flat `Map<id, TestNode>`, tree by `parentId`; `.each` headers are `template` nodes; LineMap stores identity only, decorations read `getNode()` at render). `ExecutionTraceStore` holds indexes derived from per-test JSONL trace files (`traceIndex`, `coverageIndex`, `sourceToTests`); rebuilt on every reset, trace files are ground truth.
 4. **Isolation**: each VS Code window uses `session-<pid>-<timestamp>` temp dir injected via constructors; stale PID dirs pruned on activation. Test runners always run in a spawned child process.
-5. **On-save reruns**: after the first full run, a source save reruns tests via the trace, else the framework's related run (`jest --findRelatedTests`, `vitest related`, importing files for pytest). Scoped runs use name patterns (`SessionManager._runAffectedBySourceFile()`).
+5. **On-save reruns**: after the first full run, a source save reruns tests via the trace, else the framework's related run (`jest --findRelatedTests`, `vitest related`, importing files for pytest, importing packages for Go). Scoped runs use name patterns (`SessionManager._runAffectedBySourceFile()`).
 6. **Session guard**: nothing runs in the background until Start; Stop is final (no batch/retry/fallback after). Explicit clicks (▶ Run, ▷ Debug, rerun) work without a session.
 7. **Output attribution**: Jest reports console output per file only; suite/test output exists only when that scope is rerun by name. Vitest attributes each call to its test/suite. Never back-fill: a scope never run shows a placeholder.
 8. **Custom webview UI** (not VS Code's Test Results panel: its Mac bug hides test output).

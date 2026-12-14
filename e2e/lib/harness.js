@@ -528,6 +528,74 @@ function checkMatchesPlainPytest(api, t, workspace, label = 'results match plain
 }
 
 /**
+ * A plain `go test -json -count=1 ./...` of a Go module, read straight from
+ * Go's events (independent of the runner's parser): Map<test file,
+ * Map<full name as the extension stores it, status>>. Files come from a scan
+ * of `func TestX(` / `func ExampleX(` declarations; subtests follow their
+ * top-level test. Go's `/` becomes the extension's space (Go names never hold
+ * spaces). Tests a crash stopped get no event and are left out.
+ */
+function plainGoResults(workspace) {
+  const { spawnSync } = require('child_process');
+  const fs = require('fs');
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const r = spawnSync('go', ['test', '-json', '-count=1', './...'], { cwd: workspace, env, encoding: 'utf8', maxBuffer: 1 << 30, timeout: 10 * 60_000 });
+  const declared = new Map(); // pkg dir → Map<top-level name, file>
+  const fileOfTest = (dir, top) => {
+    if (!declared.has(dir)) {
+      const m = new Map();
+      for (const f of (() => { try { return fs.readdirSync(dir); } catch { return []; } })()) {
+        if (!f.endsWith('_test.go')) { continue; }
+        const src = fs.readFileSync(path.join(dir, f), 'utf8');
+        for (const x of src.matchAll(/^func ((?:Test|Example|Fuzz)\w*)\(/gm)) { m.set(x[1], path.join(dir, f)); }
+      }
+      declared.set(dir, m);
+    }
+    return declared.get(dir).get(top);
+  };
+  const modPath = /^module\s+(\S+)/m.exec(fs.readFileSync(path.join(workspace, 'go.mod'), 'utf8'))[1];
+  const out = new Map();
+  for (const line of (r.stdout || '').split('\n')) {
+    if (!line.startsWith('{')) { continue; }
+    const ev = JSON.parse(line);
+    if (!ev.Test || !['pass', 'fail', 'skip'].includes(ev.Action)) { continue; }
+    const rel = ev.Package === modPath ? '' : ev.Package.slice(modPath.length + 1);
+    const file = fileOfTest(path.join(workspace, ...rel.split('/').filter(Boolean)), ev.Test.split('/')[0]);
+    if (!file) { continue; }
+    if (!out.has(file)) { out.set(file, new Map()); }
+    out.get(file).set(ev.Test, ev.Action === 'pass' ? 'passed' : ev.Action === 'fail' ? 'failed' : 'skipped');
+  }
+  return out;
+}
+
+/** The extension's tree equals a plain `go test` run (by Go's own names: levels joined with `/`). */
+function checkMatchesPlainGo(api, t, workspace, label = 'results match plain go test', results = plainGoResults(workspace)) {
+  const diffs = [];
+  // Subtest names that print a pointer address or the current time (testify's table cases) differ in every run.
+  const unstable = (name) => /0x[0-9a-f]{4,}|time\.Date\(/.test(name);
+  let skipped = 0;
+  for (const [file, tests] of results) {
+    const key = api.store.findFileKey(file);
+    if (!key) { diffs.push(`${path.basename(file)}: not in the tree`); continue; }
+    const nodes = api.store.getFileNodes(key);
+    const got = new Map(nodes.map((n) => [n.fullName.split(' ').join('/'), n.status]));
+    for (const [name, status] of tests) {
+      if (got.get(name) === status) { continue; }
+      if (unstable(name)) { skipped++; continue; }
+      diffs.push(`${path.basename(file)} ${name}: go test ${status} vs extension ${got.get(name) ?? 'missing'}`);
+    }
+  }
+  if (skipped) { t.info(`${skipped} subtest(s) whose names change from run to run (addresses, times) were not compared`); }
+  t.check(`${label} (${results.size} files)`, results.size > 0 && diffs.length === 0, diffs.slice(0, 25).join('\n') || 'no files');
+}
+
+/** `go test` command lines in the raw output since `mark`. */
+function goProcesses(api, mark) {
+  return rawSince(api, mark).filter((l) => /^\[go#\d+\] > /.test(l));
+}
+
+/**
  * Waits until the session is idle including the coverage refresh: the runs,
  * the refresh delay (750 ms after the last run), then the refresh's own runs.
  */
@@ -592,6 +660,21 @@ function plainCoverage(workspace, framework) {
           functions: { covered: fns.filter(([, r]) => r.summary.covered_lines > 0).length, total: fns.length },
         });
       }
+      return out;
+    }
+    if (framework === 'go') {
+      // The project's own coverage command (its -coverpkg / -covermode), as the extension follows it.
+      const runner = require(path.join(__dirname, '..', '..', 'packages', 'runner', 'dist', 'index.js'));
+      const setup = runner.goCoverageSetup(root);
+      const profile = path.join(dir, 'cover.out');
+      const goEnv = { ...env };
+      delete goEnv.CI;
+      const r = spawnSync('go', ['test', '-count=1', `-covermode=${setup.covermode || 'set'}`, `-coverprofile=${profile}`, ...(setup.coverpkg ? [`-coverpkg=${setup.coverpkg}`] : []), './...'], { ...opts, env: goEnv });
+      if (!fs.existsSync(profile)) { throw new Error(`plain go test wrote no profile (exit ${r.status}): ${(r.stderr || r.stdout || '').slice(-1500)}`); }
+      const list = spawnSync('go', ['list', '-json=ImportPath,Dir', './...'], { ...opts, env: goEnv }).stdout;
+      const dirs = new Map(runner.parseGoList(list).map((p) => [p.ImportPath, p.Dir]));
+      const parsed = runner.parseGoProfile(fs.readFileSync(profile, 'utf8'));
+      countIstanbul(runner.goProfileToIstanbul(setup.covermode === 'set' || !setup.covermode ? runner.asSetMode(parsed) : parsed, (ip) => dirs.get(ip)), rel, out);
       return out;
     }
     if (framework === 'angular') {
@@ -668,6 +751,7 @@ module.exports = {
   plainCoverage,
   settle, rawSinceWithoutRefresh,
   workspacePython, plainPytestResults, checkMatchesPlainPytest, sortedCounts, pytestProcesses,
+  plainGoResults, checkMatchesPlainGo, goProcesses,
   Tester, sleep, waitFor, waitForDiscovery, allNodes, nodesWithStatus, fileBySuffix, nodeByName,
   recordEvents, rawMark, rawSince, jestTestSummaries, logsSince, jestProcesses, editAndSave,
   statusCounts, isoNow, plainJestCounts, plainJestJson, jestJsonCounts, jestJsonRunsPerFile, checkMatchesPlainJest,

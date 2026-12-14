@@ -2,6 +2,23 @@
 
 Repo changelog: one line per change. What users see is in [the extension's changelog](packages/vscode-extension/CHANGELOG.md); the how and why in [docs/development/design](docs/development/design/).
 
+## [3.7.0] - 2026-12-12
+
+### Added
+- Go: `GoRunner` / `GoAdapter` (`go test -json`, results per package placed in files by `scanGoTestFile`), `GoBatchRunner`, `goServices.ts`, `goDiscovery.ts`.
+- Go coverage as the project's own coverage command (`goCoverageSetup.ts`), per-test coverage via `go test -overlay` copies of the test files with one hook call per test (`goTraceHook.ts`).
+- Go toolchain detection and the Go extension's test settings (`GoToolchains.ts`); settings `liveTestRunner.goPath`, `liveTestRunner.goTestArgs`; command **Select Go Toolchain**.
+- Go projects: modules with tests, nested modules, `go.work` modules, JS + Go in one folder (`goProjectsInFolder`, `projectFrameworks`).
+
+### Changed
+- A suite can carry its own result (`TestCaseRunResult.isSuite`); a scoped run by name keeps the tests under that name.
+- `ExecutorCommand.onStdoutLine` streams stdout lines; AI tools keep workspace paths out of failure messages and output.
+- Files in a folder created during a session are found and rerun on Linux too (`extension.ts` folder watch).
+
+### Tooling
+- Go e2e scenarios and fixtures, `repo-go` in the real-repo matrix, `perf-project.js --framework go`, `actions/setup-go` in CI.
+- Dependency updates: eslint, typescript-eslint, globals, rimraf, @babel/parser, `pnpm/setup`.
+
 ## [3.6.0] - 2026-12-12
 
 ### Added

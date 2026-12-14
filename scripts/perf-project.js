@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Generates a large synthetic project (Jest, Vitest, pytest or Angular) for performance measurements
+ * Generates a large synthetic project (Jest, Vitest, pytest, Go or Angular) for performance measurements
  * (scripts/perf-measure.js). Deterministic: the same options always write the
  * same files, so numbers taken on different days compare.
  *
- *   node scripts/perf-project.js <out-dir> [--framework jest|vitest|pytest|angular]
+ *   node scripts/perf-project.js <out-dir> [--framework jest|vitest|pytest|go|angular]
  *                                [--tests 2500] [--sources 600] [--install]
  *
  * Layout: src/lib/mNNN.js source modules (each imports up to two lower-numbered
@@ -34,8 +34,8 @@ function parseArgs(argv) {
     else if (a === '--framework') { opts.framework = argv[++i]; }
     else if (!a.startsWith('--')) { opts.out = path.resolve(a); }
   }
-  if (!opts.out || !(opts.tests > 0) || !(opts.sources > 2) || !['jest', 'vitest', 'pytest', 'angular'].includes(opts.framework)) {
-    console.log('Usage: node scripts/perf-project.js <out-dir> [--framework jest|vitest|pytest|angular] [--tests N] [--sources N] [--install]');
+  if (!opts.out || !(opts.tests > 0) || !(opts.sources > 2) || !['jest', 'vitest', 'pytest', 'go', 'angular'].includes(opts.framework)) {
+    console.log('Usage: node scripts/perf-project.js <out-dir> [--framework jest|vitest|pytest|go|angular] [--tests N] [--sources N] [--install]');
     process.exit(2);
   }
   return opts;
@@ -62,6 +62,7 @@ function moduleDeps(i, rand) {
 
 function sourceModule(i, deps, fw) {
   if (fw === 'pytest') { return pySourceModule(i, deps); }
+  if (fw === 'go') { return goSourceModule(i, deps); }
   const esm = fw === 'vitest' || fw === 'angular';
   const ts = fw === 'angular';
   const lines = esm ? [] : ["'use strict';"];
@@ -140,6 +141,90 @@ function pySourceModule(i, deps) {
   return lines.join('\n');
 }
 
+/** Go: each module is its own package (src/lib/mNNN), importing lower-numbered ones only (no cycles). */
+function goSourceModule(i, deps) {
+  const imports = ['"fmt"', '"strings"', ...deps.map((d) => `m${d} "perf/src/lib/m${pad(d, 3)}"`)];
+  return [
+    `package m${pad(i, 3)}`,
+    '',
+    'import (',
+    ...imports.map((x) => `\t${x}`),
+    ')',
+    '',
+    `// Add adds two numbers (0 for a negative a).`,
+    'func Add(a, b int) int {',
+    '\tif a < 0 {',
+    '\t\treturn 0',
+    '\t}',
+    `\treturn a + b${deps.length ? ` + m${deps[0]}.Base()` : ''}`,
+    '}',
+    '',
+    '// Base is a constant per module.',
+    `func Base() int {`,
+    `\treturn ${i % 7}`,
+    '}',
+    '',
+    '// Label joins the non-empty items.',
+    'func Label(items []string) string {',
+    '\tout := []string{}',
+    '\tfor _, item := range items {',
+    '\t\tif strings.TrimSpace(item) == "" {',
+    '\t\t\tcontinue',
+    '\t\t}',
+    `\t\tout = append(out, strings.TrimSpace(item)+fmt.Sprint(${deps.length > 1 ? `m${deps[1]}.Base()` : '""'}))`,
+    '\t}',
+    '\treturn strings.Join(out, ",")',
+    '}',
+    '',
+    '// Pick keeps the listed keys.',
+    'func Pick(obj map[string]int, keys []string) map[string]int {',
+    '\tres := map[string]int{}',
+    '\tfor _, k := range keys {',
+    '\t\tif v, ok := obj[k]; ok {',
+    '\t\t\tres[k] = v',
+    '\t\t}',
+    '\t}',
+    '\treturn res',
+    '}',
+    '',
+  ].join('\n');
+}
+
+/** Go: test files of one folder share a package (tests/gNN); function names carry the file number. */
+function goTestFile(n, mods) {
+  const lines = [`package g${pad(Math.floor(n / 100), 2)}`, '', 'import (', '\t"testing"', ...mods.map((m) => `\tm${m} "perf/src/lib/m${pad(m, 3)}"`), ')'];
+  for (const m of mods) {
+    lines.push(
+      '',
+      `func TestT${pad(n, 4)}M${m}(t *testing.T) {`,
+      '\tt.Run("base", func(t *testing.T) {',
+      `\t\tif m${m}.Base() != ${expectedBase(m)} {`,
+      '\t\t\tt.Fatal("base")',
+      '\t\t}',
+      '\t})',
+      '\tt.Run("add returns a number", func(t *testing.T) {',
+      `\t\t_ = m${m}.Add(1, 2)`,
+      '\t})',
+      '\tt.Run("label skips empty items", func(t *testing.T) {',
+      `\t\tif m${m}.Label([]string{"", " a "})[:1] != "a" {`,
+      '\t\t\tt.Fatal("label")',
+      '\t\t}',
+      '\t})',
+      '\tt.Run("pick keeps listed keys", func(t *testing.T) {',
+      `\t\tif len(m${m}.Pick(map[string]int{"a": 1, "b": 2}, []string{"a"})) != 1 {`,
+      '\t\t\tt.Fatal("pick")',
+      '\t\t}',
+      '\t})',
+      '}',
+    );
+  }
+  if (n % 5 === 0) {
+    lines.push('', `func TestT${pad(n, 4)}Pairs(t *testing.T) {`, '\tfor _, c := range []struct{ a, b int }{{1, 2}, {3, 4}, {5, 6}} {', '\t\tif c.a+1 != c.b {', '\t\t\tt.Fatal(c)', '\t\t}', '\t}', '}');
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
 function expectedBase(i) { return i % 7; }
 
 /** Which modules test file n imports (the same for every framework). */
@@ -150,6 +235,7 @@ function testMods(sources, rand) {
 
 function testFile(n, mods, fw) {
   if (fw === 'pytest') { return pyTestFile(n, mods); }
+  if (fw === 'go') { return goTestFile(n, mods); }
   const esm = fw === 'vitest' || fw === 'angular';
   // Angular's unit-test builder provides Vitest's globals (tsconfig.spec.json: vitest/globals).
   const lines = fw === 'vitest' ? ["import { describe, test, expect } from 'vitest';"] : fw === 'angular' ? [] : ["'use strict';"];
@@ -224,6 +310,10 @@ function pyTestFile(n, mods) {
 function writeProjectFiles(opts) {
   const write = (rel, text) => fs.writeFileSync(path.join(opts.out, rel), text);
   write('.gitignore', 'node_modules/\n.venv/\n__pycache__/\n');
+  if (opts.framework === 'go') {
+    write('go.mod', 'module perf\n\ngo 1.21\n');
+    return;
+  }
   if (opts.framework === 'pytest') {
     write('pyproject.toml', '[tool.pytest.ini_options]\ntestpaths = ["tests"]\npythonpath = ["."]\n');
     for (const d of ['src', path.join('src', 'lib')]) { write(path.join(d, '__init__.py'), ''); }
@@ -280,6 +370,7 @@ function install(opts) {
     const r = spawnSync(cmd, args, { cwd: opts.out, stdio: 'inherit', shell: process.platform === 'win32' });
     if (r.status !== 0) { process.exit(r.status ?? 1); }
   };
+  if (opts.framework === 'go') { return; } // nothing to install: Go's standard library only
   if (opts.framework === 'pytest') {
     const py = path.join(opts.out, '.venv', process.platform === 'win32' ? 'Scripts' : 'bin', 'python');
     if (fs.existsSync(py)) { return; }
@@ -302,20 +393,23 @@ function main() {
   const opts = parseArgs(process.argv.slice(2));
   const rand = rng(20261110);
   const py = opts.framework === 'pytest';
-  const ext = py ? '.py' : opts.framework === 'angular' ? '.ts' : '.js';
+  const go = opts.framework === 'go';
+  const ext = py ? '.py' : go ? '.go' : opts.framework === 'angular' ? '.ts' : '.js';
   const lib = path.join(opts.out, 'src', 'lib');
-  const testsDir = py ? path.join(opts.out, 'tests') : path.join(opts.out, 'src', 'tests');
+  const testsDir = py || go ? path.join(opts.out, 'tests') : path.join(opts.out, 'src', 'tests');
   fs.rmSync(path.join(opts.out, 'src'), { recursive: true, force: true });
   fs.rmSync(path.join(opts.out, 'tests'), { recursive: true, force: true });
   fs.mkdirSync(lib, { recursive: true });
 
   for (let i = 0; i < opts.sources; i++) {
-    fs.writeFileSync(path.join(lib, `m${pad(i, 3)}${ext}`), sourceModule(i, moduleDeps(i, rand), opts.framework));
+    const dir = go ? path.join(lib, `m${pad(i, 3)}`) : lib;
+    if (go) { fs.mkdirSync(dir, { recursive: true }); }
+    fs.writeFileSync(path.join(dir, `m${pad(i, 3)}${ext}`), sourceModule(i, moduleDeps(i, rand), opts.framework));
   }
   for (let n = 0; n < opts.tests; n++) {
     const dir = path.join(testsDir, `g${pad(Math.floor(n / 100), 2)}`);
     fs.mkdirSync(dir, { recursive: true });
-    const name = py ? `test_t${pad(n, 4)}.py` : opts.framework === 'angular' ? `t${pad(n, 4)}.spec.ts` : `t${pad(n, 4)}.test.js`;
+    const name = py ? `test_t${pad(n, 4)}.py` : go ? `t${pad(n, 4)}_test.go` : opts.framework === 'angular' ? `t${pad(n, 4)}.spec.ts` : `t${pad(n, 4)}.test.js`;
     fs.writeFileSync(path.join(dir, name), testFile(n, testMods(opts.sources, rand), opts.framework));
   }
   writeProjectFiles(opts);

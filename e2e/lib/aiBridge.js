@@ -23,6 +23,8 @@ async function aiBridgeScenario({ api, t, vscode, workspace }, cfg) {
   const [testRel, testText] = cfg.test;
   const srcFile = path.join(workspace, ...srcRel.split('/'));
   const testFile = path.join(workspace, ...testRel.split('/'));
+  fs.mkdirSync(path.dirname(srcFile), { recursive: true });
+  fs.mkdirSync(path.dirname(testFile), { recursive: true });
   fs.writeFileSync(srcFile, buggy);
   fs.writeFileSync(testFile, testText);
 
@@ -36,7 +38,8 @@ async function aiBridgeScenario({ api, t, vscode, workspace }, cfg) {
 
   // ── The window announces itself ─────────────────────────────────────────
   const bridge = api.aiBridge;
-  t.check('bridge.json in the session folder', fs.existsSync(path.join(api.sessionDir, 'bridge.json')));
+  // The window's session folder (a window with several projects gives each a subfolder of it).
+  t.check('bridge.json in the session folder', [api.sessionDir, path.dirname(api.sessionDir)].some((d) => fs.existsSync(path.join(d, 'bridge.json'))));
   t.check('the launcher is in the extension\'s storage folder', fs.existsSync(bridge.launcherPath), bridge.launcherPath);
 
   // ── Problems list + Fix with AI ─────────────────────────────────────────
